@@ -7,6 +7,18 @@ export const IconCheckOutline16 = () => (
   </svg>
 )
 
+export const IconArrowLeftOutline20 = () => (
+  <svg width={20} height={20} viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M15.8333 10H4.16667M4.16667 10L9.16667 5M4.16667 10L9.16667 15"
+      stroke="currentColor"
+      strokeWidth={1.5}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+)
+
 export const IconChevronDownOutline14 = () => (
   <svg width={14} height={14} viewBox="0 0 14 14" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { TtsVoice } from './api/speech.js'
+import { hostApiKey, isEmbedded } from '../mychu/host.js'
 import { normalizeLocation, type UserLocation } from './location.js'
 
 export type Locale = 'zh-CN' | 'en-US'
@@ -29,6 +30,18 @@ const KEYS = {
   search: 'chat-demo:search',
   siderCollapsed: 'chat-demo:sider-collapsed',
 } as const
+
+const embedded = isEmbedded()
+
+// Stage 1 可能把 Key 留在旧版网页存储中。嵌入模式由 MyCHU 原生设置持有 Key，
+// 这里只清理旧键，不自动导入，也不覆盖原生安全存储中的全局 Key。
+if (embedded) {
+  try {
+    localStorage.removeItem(KEYS.apiKey)
+  } catch {
+    // 存储不可用时没有可清理的旧键。
+  }
+}
 
 const read = (key: string) => {
   try {
@@ -88,7 +101,7 @@ const initialThemePreference = (): ThemePreference => {
 const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
 
 export const useSettings = create<Settings>(() => ({
-  apiKey: read(KEYS.apiKey),
+  apiKey: embedded ? hostApiKey() : read(KEYS.apiKey),
   locale: initialLocale(),
   location: initialLocation(),
   themePreference: initialThemePreference(),
@@ -120,7 +133,10 @@ export const setTtsVoice = (ttsVoice: TtsVoice) => {
 }
 
 export const setApiKey = (apiKey: string | null) => {
-  write(KEYS.apiKey, apiKey)
+  // 嵌入模式不持久化 Key；设置界面由 MyCHU 原生页负责。
+  if (!embedded) {
+    write(KEYS.apiKey, apiKey)
+  }
   useSettings.setState({ apiKey })
 }
 

@@ -28,6 +28,9 @@ import {
   type ThemePreference,
 } from '../../services/settings.js'
 import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
+import { isEmbedded } from '../../mychu/host.js'
+import { hasHostBridge, openHostSettings } from '../../mychu/bridge.js'
+import { saveBlob } from '../../mychu/files.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
 import { Select } from '../base/Select.js'
@@ -57,6 +60,7 @@ const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode
 const SettingsContent = () => {
   const t = useTranslate()
   const isMobile = useIsMobile()
+  const embedded = isEmbedded()
   // 打开时按调用方指定的分组选中，之后在弹窗内切换
   const [section, setSection] = useState(() => useSettingsDialog.getState().section)
   // 切换分组不丢失正在输入的 API Key 与导入状态
@@ -103,7 +107,7 @@ const SettingsContent = () => {
             </>
           ) : (
             <>
-              <ApiKeyField editor={apiKeyEditor} />
+              {embedded ? <HostApiKeyNotice /> : <ApiKeyField editor={apiKeyEditor} />}
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
               <ExportHistory disabled={historyBusy} />
               <SettingCell
@@ -121,7 +125,7 @@ const SettingsContent = () => {
                   </Button>
                 }
               />
-              {isMobile ? <ApiKeyConfirm editor={apiKeyEditor} /> : null}
+              {isMobile && !embedded ? <ApiKeyConfirm editor={apiKeyEditor} /> : null}
             </>
           )}
         </div>
@@ -405,6 +409,30 @@ const errorStatus = (key: TranslationKey, error: unknown): Status => ({
   error: true,
 })
 
+/** 嵌入 MyCHU 时 Key 由宿主原生设置页管理，网页不再提供编辑入口。 */
+const HostApiKeyNotice = () => {
+  const t = useTranslate()
+  return (
+    <SettingCell
+      label={t('apiKeyManagedByHost')}
+      description={t('apiKeyManagedByHostDescription')}
+      status={null}
+      action={
+        hasHostBridge() ? (
+          <Button
+            variant="outlined"
+            size="m"
+            className={styles.cellButton}
+            onClick={() => void openHostSettings()}
+          >
+            {t('openMyChuSettings')}
+          </Button>
+        ) : null
+      }
+    />
+  )
+}
+
 const SettingCell = ({
   label,
   description,
@@ -524,6 +552,10 @@ const ExportHistory = ({ disabled }: { disabled: boolean }) => {
     setStatus(null)
     try {
       const { name, blob } = await exportHistory()
+      if (await saveBlob(blob, name)) {
+        setStatus({ key: 'historyExported' })
+        return
+      }
       const url = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = url

@@ -249,3 +249,23 @@ export const reportStorageError = (action: string) => (error: unknown) => {
   // eslint-disable-next-line no-console
   console.error(`[storage] ${action} failed`, error)
 }
+
+/**
+ * 关闭当前 IndexedDB 连接，供账号切换或页面退出前显式释放。
+ *
+ * 销毁 WebView 也能释放连接，但无法等待挂起事务完成；清理流程必须先调用
+ * 本方法并等待，再销毁 WebView，随后才能删除数据库。
+ */
+export const closeChatDatabase = async (): Promise<void> => {
+  const pending = dbPromise
+  dbPromise = null
+  if (!pending) {
+    return
+  }
+  try {
+    const db = await pending
+    db.close()
+  } catch {
+    // 打开失败的连接没有可关闭的数据库。
+  }
+}

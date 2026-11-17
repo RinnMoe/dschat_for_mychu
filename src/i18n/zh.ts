@@ -99,6 +99,9 @@ export const zh = {
   avatarMenuSettingsDialogThemeSelectDarkOption: '深色',
   avatarMenuSettingsDialogThemeSelectSystemOption: '跟随系统',
   apiKeyStart: '输入 API Key 开始使用',
+  apiKeyManagedByHost: 'DeepSeek API 由 MyCHU 管理',
+  apiKeyManagedByHostDescription: '请前往 MyCHU 的「选项」→「AI 助手」→「DeepSeek API」配置或更换。',
+  openMyChuSettings: '前往 MyCHU 设置',
   apiKeyEdit: '修改 API Key',
   apiKeyPlaceholder: '请输入 API Key',
   apiKeyVerifying: '正在验证...',
@@ -115,6 +118,7 @@ export const zh = {
   historyImportFailed:
     '文件导入失败，可能是文件格式错误或使用了旧版的对话导出 ZIP 文件，请前往 DeepSeek 重新导出历史对话文件后再次导入。',
   historyExportFailed: '导出失败：{message}',
+  historyExported: '已导出到系统下载目录',
   exportAllLabel: '导出所有历史对话',
   historyExportDescription:
     '包含所有历史对话及本地图片原件；其他附件仅保留文件信息，不包含 API Key。',
