@@ -46,6 +46,18 @@ const toReplyBlock = (block: OutputBlockStart, now: number): ReplyBlock | null =
     case 'web_search_tool_result':
     case 'web_fetch_tool_result':
       return block
+    case 'tool_use':
+      return {
+        type: 'tool_use',
+        id: block.id,
+        name: block.name,
+        input:
+          block.input !== null &&
+          typeof block.input === 'object' &&
+          !Array.isArray(block.input)
+            ? (block.input as Record<string, unknown>)
+            : {},
+      }
     default:
       return null
   }
@@ -109,6 +121,9 @@ export const applyEvent = (
         if (block.type === 'text' && delta.type === 'citations_delta') {
           return { ...block, citations: [...(block.citations ?? []), delta.citation] }
         }
+        if (block.type === 'tool_use' && delta.type === 'input_json_delta') {
+          return { ...block, partialJson: (block.partialJson ?? '') + delta.partial_json }
+        }
         return block
       })
     }
@@ -118,11 +133,27 @@ export const applyEvent = (
         return next
       }
       blockIndexes.delete(event.index)
-      return updateBlock(next, index, (block) =>
-        block.type === 'thinking' && block.startedAt !== undefined && block.endedAt === undefined
-          ? { ...block, endedAt: now }
-          : block
-      )
+      return updateBlock(next, index, (block) => {
+        if (block.type === 'thinking' && block.startedAt !== undefined && block.endedAt === undefined) {
+          return { ...block, endedAt: now }
+        }
+        if (block.type === 'tool_use' && block.partialJson !== undefined) {
+          try {
+            const parsed: unknown = JSON.parse(block.partialJson || '{}')
+            return {
+              ...block,
+              input:
+                parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+                  ? (parsed as Record<string, unknown>)
+                  : {},
+              partialJson: undefined,
+            }
+          } catch {
+            return { ...block, partialJson: undefined }
+          }
+        }
+        return block
+      })
     }
     case 'message_delta':
       return {
@@ -179,6 +210,8 @@ export const canContinueReply = (reply: AssistantMessage): boolean => {
         block.type === 'server_tool_use' ||
         block.type === 'web_search_tool_result' ||
         block.type === 'web_fetch_tool_result' ||
+        block.type === 'tool_use' ||
+        block.type === 'tool_result' ||
         (block.type === 'text' && block.isTemplate)
     )
   ) {

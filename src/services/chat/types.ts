@@ -62,8 +62,31 @@ export type TextPart = {
   isTemplate?: boolean
 }
 
+/** 客户端工具调用：input_json_delta 累积到 partialJson，stop 时解析为 input。 */
+export type ClientToolUsePart = {
+  type: 'tool_use'
+  id: string
+  name: string
+  input: Record<string, unknown>
+  /** 流式参数暂存；仅在接收中短暂存在，正常落盘前应清空。 */
+  partialJson?: string
+}
+
+/** 客户端工具结果；status 用于 UI 与恢复，content 是回传给模型的 JSON 文本。 */
+export type ClientToolResultPart = {
+  type: 'tool_result'
+  tool_use_id: string
+  content: string
+  status: 'ok' | 'denied' | 'timeout' | 'stale' | 'error'
+}
+
 /** 服务端工具调用与结果块按协议原样保存；历史请求只回传 read_link 调用与结果 */
-export type ReplyBlock = ThinkingPart | TextPart | ServerToolBlock
+export type ReplyBlock =
+  | ThinkingPart
+  | TextPart
+  | ServerToolBlock
+  | ClientToolUsePart
+  | ClientToolResultPart
 
 /**
  * pending：已发出请求，还没收到事件；streaming：正在接收；
