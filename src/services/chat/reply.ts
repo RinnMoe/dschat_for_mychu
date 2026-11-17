@@ -5,6 +5,7 @@ import type {
   MessageStreamEvent,
   OutputBlockStart,
   TextBlockParam,
+  ToolResultBlockParam,
 } from '../api/types.js'
 import type {
   AssistantMessage,
@@ -316,6 +317,92 @@ const toAssistantParam = (
   }
 }
 
+/**
+ * 客户端工具轮次的请求参数：assistant(tool_use) 与 user(全部 tool_result)
+ * 必须成组交替；tool_result 永远位于该 user 消息的内容前部。
+ * 普通回复仍走 toAssistantParam，避免改变既有思考/阅读链接行为。
+ */
+const toToolParams = (
+  blocks: ReplyBlock[],
+  keepThinking: boolean
+): MessageParam[] => {
+  const params: MessageParam[] = []
+  let content: AssistantBlockParam[] = []
+  let text: TextBlockParam | null = null
+  let results: ToolResultBlockParam[] = []
+
+  const flushAssistant = () => {
+    const filtered = content.filter((block) => block.type !== 'text' || block.text !== '')
+    if (filtered.length > 0) {
+      params.push({ role: 'assistant', content: filtered })
+    }
+    content = []
+    text = null
+  }
+  const flushResults = () => {
+    if (results.length > 0) {
+      params.push({ role: 'user', content: results })
+      results = []
+    }
+  }
+
+  for (const block of blocks) {
+    if (block.type === 'tool_result') {
+      flushAssistant()
+      results.push({
+        type: 'tool_result',
+        tool_use_id: block.tool_use_id,
+        content: block.content,
+      })
+      continue
+    }
+    if (results.length > 0) {
+      flushResults()
+    }
+    if (block.type === 'text') {
+      if (text) {
+        text.text += block.text
+      } else {
+        const previous = content.at(-1)
+        text = {
+          type: 'text',
+          text: `${previous?.type === 'text' ? '\n\n' : ''}${block.text}`,
+        }
+        content.push(text)
+      }
+      continue
+    }
+    text = null
+    if (block.type === 'thinking') {
+      if (keepThinking && block.thinking.trim()) {
+        content.push({
+          type: 'thinking',
+          thinking: block.thinking,
+          signature: block.signature ?? '',
+        })
+      }
+    } else if (block.type === 'tool_use') {
+      content.push({
+        type: 'tool_use',
+        id: block.id,
+        name: block.name,
+        input: block.input,
+      })
+    } else if (block.type === 'server_tool_use' && block.kind === 'read_link') {
+      const { type, id, name, input, kind } = block
+      content.push({ type, id, name, input, kind })
+    } else if (block.type === 'web_fetch_tool_result' && block.kind === 'read_link') {
+      content.push(block)
+    }
+  }
+  flushAssistant()
+  flushResults()
+  return params
+}
+
+const hasClientToolBlocks = (blocks: ReplyBlock[]): boolean =>
+  blocks.some((block) => block.type === 'tool_use' || block.type === 'tool_result')
+
 /** 历史中会进入请求上下文的轮次：提问后紧跟可用回答的才保留 */
 export const getContextRounds = (history: Message[]): [UserMessage, AssistantMessage][] => {
   const rounds: [UserMessage, AssistantMessage][] = []
@@ -355,7 +442,12 @@ export const toRequestMessages = (
       continue
     }
     appendReminder(reply.latestReminder)
-    messages.push(toUserParam(user), toAssistantParam(reply))
+    messages.push(toUserParam(user))
+    if (hasClientToolBlocks(reply.blocks)) {
+      messages.push(...toToolParams(reply.blocks, false))
+    } else {
+      messages.push(toAssistantParam(reply))
+    }
   }
   appendReminder(latestReminder)
   messages.push(toUserParam(question))
@@ -372,6 +464,21 @@ export const toRequestMessages = (
       messages.push(assistant)
     }
   }
+  return messages
+}
+
+/**
+ * 工具轮次继续请求：末尾追加已保存的 assistant(tool_use) 与 user(tool_result)，
+ * 不重新执行工具，也不走普通回答前缀续写。
+ */
+export const toToolContinuationMessages = (
+  history: Message[],
+  question: UserMessage,
+  reply: AssistantMessage,
+  latestReminder?: string
+): MessageParam[] => {
+  const messages = toRequestMessages(history, question, undefined, false, latestReminder)
+  messages.push(...toToolParams(reply.blocks, true))
   return messages
 }
 
