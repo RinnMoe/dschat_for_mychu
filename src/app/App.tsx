@@ -11,11 +11,6 @@ import {
 } from '../services/chat/store.js'
 import { SearchPanel } from '../components/search/SearchPanel.js'
 import { closeSearchPanel } from '../components/search/searchPanelState.js'
-import { ConversationSearchDialog } from '../components/search/ConversationSearchDialog.js'
-import {
-  closeConversationSearch,
-  useConversationSearch,
-} from '../components/search/conversationSearchState.js'
 import { SessionView } from '../components/session/SessionView.js'
 import { MobileHeader } from '../components/session/MobileHeader.js'
 import { Welcome } from '../components/session/Welcome.js'
@@ -54,7 +49,6 @@ export const App = () => {
     state.activeId === null ? false : Object.hasOwn(state.streaming, state.activeId)
   )
   const activeId = useChatStore((state) => state.activeId)
-  const conversationSearchOpen = useConversationSearch((state) => state.open)
 
   usePreventPageScroll(isMobile)
 
@@ -139,9 +133,6 @@ export const App = () => {
         <SearchPanel />
       </div>
       <SettingsDialog />
-      {conversationSearchOpen ? (
-        <ConversationSearchDialog onClose={closeConversationSearch} />
-      ) : null}
       <Toast />
     </>
   )

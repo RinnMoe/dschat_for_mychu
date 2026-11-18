@@ -9,17 +9,18 @@ import {
 } from '../base/icons.js'
 import { setSiderCollapsed } from '../../services/settings.js'
 import { groupSessions } from '../../services/chat/sessionGroups.js'
-import { newChat, removeSession, useChatStore } from '../../services/chat/store.js'
+import { newChat, removeSession, selectSession, useChatStore } from '../../services/chat/store.js'
 import type { SessionSummary } from '../../services/chat/types.js'
 import { Button } from '../base/Button.js'
 import { IconButton } from '../base/IconButton.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
 import { openApiSettings, openSettings } from '../settings/settingsDialogState.js'
-import { openConversationSearch } from '../search/conversationSearchState.js'
+
 import { isEmbedded } from '../../mychu/host.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
+import { SidebarSearch } from './SidebarSearch.js'
 import styles from './Sider.module.css'
 
 /** 展开的侧边栏：名称与收起按钮、开启新对话、按时间分组的会话列表、底部设置；移动端放在抽屉里，收起按钮关闭抽屉 */
@@ -32,6 +33,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const groups = useMemo(() => groupSessions(sessions, now, t), [sessions, now, t])
   const [deleting, setDeleting] = useState<SessionSummary | null>(null)
   const [deletePending, setDeletePending] = useState(false)
+  const [searching, setSearching] = useState(false)
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
@@ -67,10 +69,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
             icon={<IconSearchOutline16 />}
             tooltip={t('searchConversations')}
             tooltipPlacement="bottom"
-            onClick={() => {
-              if (mobile) { closeMobileSider() }
-              openConversationSearch()
-            }}
+            onClick={() => setSearching(true)}
           />
           <IconButton
             size="m"
@@ -105,21 +104,31 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
         {t('newChat')}
       </button>
       <div className={styles.listWrap}>
-        <div className={styles.list}>
-          {groups.map((group) => (
-            <div key={group.key} className={styles.section}>
-              <div className={styles.sectionHeader}>{group.label}</div>
-              {group.sessions.map((session) => (
-                <SessionItem
-                  key={session.id}
-                  session={session}
-                  active={session.id === activeId}
-                  onDelete={() => setDeleting(session)}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
+        {searching ? (
+          <SidebarSearch
+            onSelect={(id) => {
+              selectSession(id)
+              setSearching(false)
+              if (mobile) { closeMobileSider() }
+            }}
+          />
+        ) : (
+          <div className={styles.list}>
+            {groups.map((group) => (
+              <div key={group.key} className={styles.section}>
+                <div className={styles.sectionHeader}>{group.label}</div>
+                {group.sessions.map((session) => (
+                  <SessionItem
+                    key={session.id}
+                    session={session}
+                    active={session.id === activeId}
+                    onDelete={() => setDeleting(session)}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
       {isEmbedded() ? null : (
         <div className={styles.bottom}>

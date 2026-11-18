@@ -1,18 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
-import { selectSession } from '../../services/chat/store.js'
-import { closeMobileSider } from '../sider/mobileSiderState.js'
 import {
   resetConversationSearch,
   searchConversations,
   type ConversationSearchHit,
 } from '../../services/chat/conversationSearch.js'
-import { Modal } from '../base/Modal.js'
 import { IconSearchOutline16 } from '../base/icons.js'
-import styles from './ConversationSearchDialog.module.css'
+import styles from './SidebarSearch.module.css'
 
-/** 轻量会话搜索：Fuse.js 负责模糊匹配，面板只做输入防抖和结果展示。 */
-export const ConversationSearchDialog = ({ onClose }: { onClose: () => void }) => {
+/** 侧边栏内联搜索：Fuse.js 提供模糊匹配，结果直接替换会话列表。 */
+export const SidebarSearch = ({
+  onSelect,
+}: {
+  onSelect: (id: string) => void
+}) => {
   const t = useTranslate()
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<ConversationSearchHit[]>([])
@@ -40,8 +41,8 @@ export const ConversationSearchDialog = ({ onClose }: { onClose: () => void }) =
   }, [query])
 
   return (
-    <Modal title={t('searchConversations')} closable onClose={onClose}>
-      <div className={styles.searchField}>
+    <div className={styles.search}>
+      <div className={styles.field}>
         <IconSearchOutline16 />
         <input
           autoFocus
@@ -49,6 +50,11 @@ export const ConversationSearchDialog = ({ onClose }: { onClose: () => void }) =
           className={styles.input}
           placeholder={t('searchConversationsPlaceholder')}
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              setQuery('')
+            }
+          }}
         />
       </div>
       {!query.trim() ? (
@@ -64,11 +70,7 @@ export const ConversationSearchDialog = ({ onClose }: { onClose: () => void }) =
               key={hit.id}
               type="button"
               className={styles.result}
-              onClick={() => {
-                selectSession(hit.id)
-                closeMobileSider()
-                onClose()
-              }}
+              onClick={() => onSelect(hit.id)}
             >
               <span className={styles.resultTitle}>{hit.title}</span>
               {hit.snippet ? (
@@ -78,6 +80,6 @@ export const ConversationSearchDialog = ({ onClose }: { onClose: () => void }) =
           ))}
         </div>
       )}
-    </Modal>
+    </div>
   )
 }
