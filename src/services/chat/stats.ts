@@ -12,8 +12,14 @@ export type ConversationStats = {
   ttftMs: number | null
   tps: number | null
   totalTokens: number
+  uncachedInputTokens: number
+  cacheReadTokens: number
+  cacheCreationTokens: number
+  outputTokens: number
   cacheHitPercent: number | null
   contextPercent: number | null
+  contextUsedTokens: number
+  contextWindow: number
 }
 
 /** 从当前可见分支的 usage 与时间戳汇总会话统计；旧消息缺少时间时相应指标为空。 */
@@ -63,8 +69,14 @@ export const computeConversationStats = (session: Session): ConversationStats =>
     ttftMs: ttftCount > 0 ? Math.round(ttftTotal / ttftCount) : null,
     tps: modelMs > 0 ? outputTokens / (modelMs / 1000) : null,
     totalTokens: inputTotal + outputTokens,
+    uncachedInputTokens: inputTokens + cacheCreationTokens,
+    cacheReadTokens,
+    cacheCreationTokens,
+    outputTokens,
     cacheHitPercent: inputTotal > 0 ? (cacheReadTokens / inputTotal) * 100 : null,
     contextPercent:
       lastInputTokens > 0 ? Math.min(100, (lastInputTokens / CONTEXT_WINDOW) * 100) : null,
+    contextUsedTokens: lastInputTokens,
+    contextWindow: CONTEXT_WINDOW,
   }
 }
