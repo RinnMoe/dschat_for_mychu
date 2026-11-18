@@ -141,10 +141,18 @@ export const SessionStats = ({ session }: { session: Session }) => {
         <span>{percent(stats.contextPercent)}</span>
       </button>
       {open ? (
-        <Modal title={t('sessionStats')} closable onClose={() => setOpen(false)}>
-          <div className={styles.modalHeader}>
-            <span>{t('sessionStatsRounds', { rounds: stats.rounds, steps: stats.steps })}</span>
-          </div>
+        <Modal
+          title={
+            <div className={styles.titleRow}>
+              <span>{t('sessionStats')}</span>
+              <span className={styles.titleMeta}>
+                {t('sessionStatsRounds', { rounds: stats.rounds, steps: stats.steps })}
+              </span>
+            </div>
+          }
+          closable
+          onClose={() => setOpen(false)}
+        >
           <div className={styles.tabs} role="tablist">
             <button
               type="button"
