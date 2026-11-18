@@ -109,7 +109,7 @@
   font-variant-numeric: tabular-nums;
   border: 0;
   border-radius: 8px;
-  background: transparent;
+  background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-secondary);
   font: inherit;
   font-size: 12px;
@@ -117,7 +117,7 @@
   cursor: pointer;
 
   &:hover {
-    background: var(--dsw-alias-interactive-bg-hover);
+    background: var(--dsw-alias-interactive-bg-active);
   }
 }
 
