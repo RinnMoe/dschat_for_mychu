@@ -49,12 +49,22 @@
   );
 }
 
-.caveat {
+.footerMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
   width: 100%;
+  min-width: 0;
+}
+
+.caveat {
+  flex-shrink: 0;
   padding: 6px 0;
   font-size: 11px;
   line-height: 16px;
-  text-align: center;
+  text-align: left;
   color: var(--dsw-alias-label-tertiary);
   user-select: none;
 }

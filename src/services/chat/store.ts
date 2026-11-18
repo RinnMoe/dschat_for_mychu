@@ -260,6 +260,7 @@ const createReply = (): AssistantMessage => {
     id: createId(),
     role: 'assistant',
     createdAt: Date.now(),
+    startedAt: Date.now(),
     model: MODEL,
     thinking,
     search,
@@ -1012,6 +1013,9 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         const blockIndexes = new Map<number, number>()
         for await (const event of events) {
           receivedContent ||= event.type === 'content_block_start'
+          if (event.type === 'content_block_start' && reply.firstTokenAt === undefined) {
+            reply = { ...reply, firstTokenAt: Date.now() }
+          }
           if (
             event.type === 'message_delta' &&
             (event.delta.stop_reason === 'end_turn' || event.delta.stop_reason === 'max_tokens') &&

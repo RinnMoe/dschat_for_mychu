@@ -195,4 +195,13 @@ export const en = {
   searchConversationsHint: 'Type a keyword to search all chats',
   searchNoResults: 'No matching chats',
   searching: 'Searching…',
+  sessionStats: 'Session stats',
+  sessionStatsRounds: '{rounds} rounds · {steps} steps',
+  sessionStatsModelTime: 'Model time',
+  sessionStatsToolTime: 'Tool call time',
+  sessionStatsTtft: 'Average TTFT',
+  sessionStatsTps: 'Output speed (TPS)',
+  sessionStatsTokens: 'Tokens',
+  sessionStatsCacheHit: 'Cache hit',
+  sessionStatsContext: 'Context usage',
 } satisfies Record<keyof typeof zh, string>

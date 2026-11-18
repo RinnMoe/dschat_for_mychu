@@ -184,4 +184,13 @@ export const zh = {
   searchConversationsHint: '输入关键词搜索全部对话',
   searchNoResults: '没有找到相关对话',
   searching: '搜索中…',
+  sessionStats: '会话统计',
+  sessionStatsRounds: '{rounds} 轮 {steps} 步',
+  sessionStatsModelTime: '模型用时',
+  sessionStatsToolTime: '工具调用用时',
+  sessionStatsTtft: '首 token 平均 (TTFT)',
+  sessionStatsTps: '输出速度 (TPS)',
+  sessionStatsTokens: 'Token',
+  sessionStatsCacheHit: '缓存命中',
+  sessionStatsContext: '上下文占用',
 } as const
