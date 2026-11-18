@@ -103,7 +103,10 @@
 
 .balance {
   flex-shrink: 0;
+  min-width: 72px;
   padding: 2px 6px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
   border: 0;
   border-radius: 8px;
   background: transparent;

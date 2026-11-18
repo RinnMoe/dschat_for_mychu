@@ -137,7 +137,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
                 aria-label={balanceHidden ? '显示余额' : '隐藏余额'}
                 onClick={() => setBalanceHidden((value) => !value)}
               >
-                {balanceHidden ? '***' : `￥${balance}`}
+                {balanceHidden ? '￥***' : `￥${balance}`}
               </button>
             ) : null}
           </div>
