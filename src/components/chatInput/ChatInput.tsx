@@ -24,6 +24,7 @@ import { stopReadAloud } from '../../services/speech/readAloud.js'
 import { IconButton } from '../base/IconButton.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
+import { isEmbedded } from '../../mychu/host.js'
 import { DragMask, useFileDrop } from './DragMask.js'
 import { showToast } from '../base/toastState.js'
 import { ACCEPT, useUploads } from '../../services/attachments.js'
@@ -60,6 +61,12 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   useLayoutEffect(() => {
     const toggles = togglesRef.current
     if (!toggles) {
+      return
+    }
+
+    // MyCHU 嵌入模式始终展示开关文字；窄屏由 CSS 换行，不再退化成纯图标。
+    if (isEmbedded()) {
+      toggles.classList.remove(styles.collapsedToggles)
       return
     }
 

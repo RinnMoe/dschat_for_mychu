@@ -330,3 +330,22 @@
     cursor: not-allowed;
   }
 }
+
+
+/* 嵌入 MyCHU 的窄屏：开关保留完整文案并独占一行，操作按钮移到下一行。 */
+@media (max-width: 479px) {
+  .functionRow {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .toggles {
+    flex: 1 0 100%;
+  }
+
+  .right {
+    width: 100%;
+    margin-left: 0;
+    justify-content: flex-end;
+  }
+}
