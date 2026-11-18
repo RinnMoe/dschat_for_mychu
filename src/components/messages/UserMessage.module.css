@@ -36,6 +36,8 @@
   line-height: 24px;
   color: var(--dsw-alias-label-primary);
   background-color: var(--dsw-specific-bubble);
+  -webkit-user-select: text;
+  user-select: text;
   white-space: pre-wrap;
   word-break: break-word;
 }
