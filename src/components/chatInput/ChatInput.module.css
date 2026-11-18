@@ -341,6 +341,18 @@
   flex-wrap: nowrap;
   overflow: hidden;
 
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 2;
+    width: 22px;
+    pointer-events: none;
+    background: linear-gradient(90deg, var(--dsw-specific-input-major), transparent);
+  }
+
   .toggles {
     flex: 1;
     min-width: 0;
