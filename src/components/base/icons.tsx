@@ -535,3 +535,25 @@ export const IconToastError16 = () => (
     />
   </svg>
 )
+
+export const IconPlusOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M8 2.5V13.5M2.5 8H13.5" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" />
+  </svg>
+)
+
+export const IconCameraOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect x="1.75" y="4.25" width="12.5" height="9" rx="2.25" stroke="currentColor" strokeWidth={1.3} />
+    <path d="M5.25 4.25L6.1 2.75H9.9L10.75 4.25" stroke="currentColor" strokeWidth={1.3} strokeLinejoin="round" />
+    <circle cx="8" cy="8.75" r="2.5" stroke="currentColor" strokeWidth={1.3} />
+  </svg>
+)
+
+export const IconImageOutline16 = () => (
+  <svg width={16} height={16} viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <rect x="1.75" y="2.25" width="12.5" height="11.5" rx="2.25" stroke="currentColor" strokeWidth={1.3} />
+    <circle cx="5.25" cy="5.75" r="1.25" stroke="currentColor" strokeWidth={1.2} />
+    <path d="M2.5 11.5L6.25 8L9 10.25L11.25 8.5L13.5 10.5" stroke="currentColor" strokeWidth={1.3} strokeLinejoin="round" />
+  </svg>
+)

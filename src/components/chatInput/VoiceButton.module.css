@@ -21,10 +21,11 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  box-sizing: border-box;
   width: 34px;
   height: 34px;
   padding: 0;
-  border: none;
+  border: 1.5px solid var(--dsw-alias-label-primary);
   border-radius: 50%;
   background-color: transparent;
   color: var(--dsw-alias-label-primary);
@@ -45,10 +46,16 @@
   &:focus-visible {
     box-shadow: 0 0 0 2px var(--dsw-alias-button-primary-fill);
   }
+
+  > svg {
+    width: 18px;
+    height: 18px;
+  }
 }
 
 .disabled {
   color: var(--dsw-alias-label-caption);
+  border-color: var(--dsw-alias-label-caption);
   cursor: not-allowed;
 }
 

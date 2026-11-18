@@ -1,3 +1,7 @@
+.root {
+  width: 100%;
+}
+
 .wrapper {
   --line-height: 24px;
   --input-padding-top: 12px;
@@ -208,7 +212,11 @@
 }
 
 @media not all and (min-width: 768px) {
-  .wrapper {
+  .root {
+  width: 100%;
+}
+
+.wrapper {
     flex-shrink: 0;
     max-height: calc(var(--app-viewport-height, 100dvh) - 120px);
   }
@@ -293,6 +301,50 @@
   margin-left: auto;
 }
 
+.attachButton {
+  box-sizing: border-box;
+  border: 1.5px solid var(--dsw-alias-label-primary);
+  background: transparent;
+
+  svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.attachTray {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.attachAction {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 76px;
+  padding: 12px 8px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--dsw-specific-input-major);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  svg {
+    width: 22px;
+    height: 22px;
+  }
+}
+
 .sendButton {
   display: flex;
   align-items: center;
@@ -316,6 +368,11 @@
   &.disabled {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+
+  svg {
+    width: 18px;
+    height: 18px;
   }
 }
 

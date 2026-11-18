@@ -1,8 +1,12 @@
 import clsx from 'clsx'
-import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
+  IconCameraOutline16,
+  IconCloseOutline16,
   IconGlobeLanguageOutline14,
+  IconImageOutline16,
   IconPaperclipOutline16,
+  IconPlusOutline16,
   IconSendOutline16,
   IconStopFill16,
   IconThinkOutline14,
@@ -55,6 +59,9 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const isMobile = useIsMobile()
   const search = useSettings((state) => state.search)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const cameraInputRef = useRef<HTMLInputElement>(null)
+  const photoInputRef = useRef<HTMLInputElement>(null)
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const togglesRef = useRef<HTMLDivElement>(null)
 
@@ -138,6 +145,8 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
 
   // 排队、上传中或上传失败的附件都留在输入框，全部上传成功后才能发送
   const canSend = !importingHistory && !streaming && voice.status === 'idle' && draftReady
+  const hasDraft = text.trim().length > 0 || attachments.length > 0
+  const showStop = Boolean(streaming && sessionId) || recording
 
   const send = () => {
     if (
@@ -160,6 +169,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   }
 
   return (
+    <div className={styles.root}>
     <div
       className={clsx(styles.wrapper, sessionId === null ? styles.home : styles.session)}
       onClick={(event) => {
@@ -237,6 +247,52 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           </Tooltip>
         </div>
         <div className={styles.right}>
+          <IconButton
+            size="m"
+            tone="primary"
+            className={styles.attachButton}
+            icon={attachMenuOpen ? <IconCloseOutline16 /> : <IconPlusOutline16 />}
+            tooltip={attachMenuOpen ? t('close') : t('uploadFile')}
+            disabled={importingHistory}
+            onClick={() => {
+              if (ensureApiKey()) {
+                setAttachMenuOpen((value) => !value)
+              }
+            }}
+          />
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            hidden
+            accept={ACCEPT}
+            onChange={(event) => {
+              acceptFiles(Array.from(event.target.files ?? []))
+              event.target.value = ''
+            }}
+          />
+          <input
+            ref={cameraInputRef}
+            type="file"
+            hidden
+            accept="image/*"
+            capture="environment"
+            onChange={(event) => {
+              acceptFiles(Array.from(event.target.files ?? []))
+              event.target.value = ''
+            }}
+          />
+          <input
+            ref={photoInputRef}
+            type="file"
+            multiple
+            hidden
+            accept="image/*"
+            onChange={(event) => {
+              acceptFiles(Array.from(event.target.files ?? []))
+              event.target.value = ''
+            }}
+          />
           <VoiceButton
             status={voice.status}
             disabled={!voice.available}
@@ -250,51 +306,75 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               }
             }}
           />
-          <IconButton
-            size="m"
-            tone="primary"
-            icon={<IconPaperclipOutline16 />}
-            tooltip={t('uploadFile')}
-            disabled={importingHistory}
-            onClick={() => ensureApiKey() && fileInputRef.current?.click()}
-          />
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            hidden
-            accept={ACCEPT}
-            onChange={(event) => {
-              acceptFiles(Array.from(event.target.files ?? []))
-              event.target.value = ''
-            }}
-          />
-          {streaming && sessionId ? (
+          {showStop ? (
             <button
               type="button"
               className={styles.sendButton}
-              aria-label={t('chatInputStopButtonTooltip')}
+              aria-label={
+                recording ? t('voiceInputStop') : t('chatInputStopButtonTooltip')
+              }
               onClick={() => {
-                stopReadAloud()
-                stopReply(sessionId)
+                if (recording) {
+                  void voice.toggle()
+                } else if (streaming && sessionId) {
+                  stopReadAloud()
+                  stopReply(sessionId)
+                }
               }}
             >
               <IconStopFill16 />
             </button>
-          ) : (
+          ) : canSend && hasDraft ? (
             <button
               type="button"
-              className={clsx(styles.sendButton, !canSend && styles.disabled)}
+              className={styles.sendButton}
               aria-label={t('send')}
-              aria-disabled={!canSend}
               onClick={send}
             >
               <IconSendOutline16 />
             </button>
-          )}
+          ) : null}
         </div>
       </div>
       {dragging ? <DragMask /> : null}
+    </div>
+    {attachMenuOpen ? (
+      <div className={styles.attachTray}>
+        <button
+          type="button"
+          className={styles.attachAction}
+          onClick={() => {
+            setAttachMenuOpen(false)
+            if (ensureApiKey()) { cameraInputRef.current?.click() }
+          }}
+        >
+          <IconCameraOutline16 />
+          <span>{t('attachCamera')}</span>
+        </button>
+        <button
+          type="button"
+          className={styles.attachAction}
+          onClick={() => {
+            setAttachMenuOpen(false)
+            if (ensureApiKey()) { photoInputRef.current?.click() }
+          }}
+        >
+          <IconImageOutline16 />
+          <span>{t('attachAlbum')}</span>
+        </button>
+        <button
+          type="button"
+          className={styles.attachAction}
+          onClick={() => {
+            setAttachMenuOpen(false)
+            if (ensureApiKey()) { fileInputRef.current?.click() }
+          }}
+        >
+          <IconPaperclipOutline16 />
+          <span>{t('attachFile')}</span>
+        </button>
+      </div>
+    ) : null}
     </div>
   )
 }
