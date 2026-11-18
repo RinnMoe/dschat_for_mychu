@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { selectSession } from '../../services/chat/store.js'
+import { closeMobileSider } from '../sider/mobileSiderState.js'
 import {
   resetConversationSearch,
   searchConversations,
@@ -65,6 +66,7 @@ export const ConversationSearchDialog = ({ onClose }: { onClose: () => void }) =
               className={styles.result}
               onClick={() => {
                 selectSession(hit.id)
+                closeMobileSider()
                 onClose()
               }}
             >
