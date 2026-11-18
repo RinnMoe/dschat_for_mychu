@@ -72,9 +72,9 @@ const SettingsContent = () => {
   return (
     <>
       <Modal
-        title={t('settings')}
+        title={embedded ? t('aiAssistantSettings') : t('settings')}
         closable
-        className={styles.dialog}
+        className={clsx(styles.dialog, embedded && styles.embeddedDialog)}
         mainClassName={styles.dialogMain}
         onClose={() => {
           if (!historyDelete.busy) {
@@ -82,23 +82,44 @@ const SettingsContent = () => {
           }
         }}
       >
-        <div role="tablist" className={styles.navigation}>
-          {sections.map((item) => (
-            <button
-              key={item.value}
-              type="button"
-              role="tab"
-              aria-selected={section === item.value}
-              className={clsx(styles.navItem, section === item.value && styles.navItemActive)}
-              onClick={() => setSection(item.value)}
-            >
-              {item.icon}
-              {t(item.label)}
-            </button>
-          ))}
-        </div>
+        {embedded ? null : (
+          <div role="tablist" className={styles.navigation}>
+            {sections.map((item) => (
+              <button
+                key={item.value}
+                type="button"
+                role="tab"
+                aria-selected={section === item.value}
+                className={clsx(styles.navItem, section === item.value && styles.navItemActive)}
+                onClick={() => setSection(item.value)}
+              >
+                {item.icon}
+                {t(item.label)}
+              </button>
+            ))}
+          </div>
+        )}
         <div role="tabpanel" className={styles.content}>
-          {section === 'general' ? (
+          {embedded ? (
+            <>
+              <HostApiKeyNotice />
+              <SettingCell
+                label={t('deleteAllSessions')}
+                status={null}
+                action={
+                  <Button
+                    variant="dangerOutlined"
+                    size="m"
+                    className={styles.cellButton}
+                    disabled={historyBusy}
+                    onClick={historyDelete.open}
+                  >
+                    {t('delete')}
+                  </Button>
+                }
+              />
+            </>
+          ) : section === 'general' ? (
             <>
               <ThemeSetting />
               <LocaleSetting />
@@ -107,7 +128,7 @@ const SettingsContent = () => {
             </>
           ) : (
             <>
-              {embedded ? <HostApiKeyNotice /> : <ApiKeyField editor={apiKeyEditor} />}
+              <ApiKeyField editor={apiKeyEditor} />
               <ImportHistory historyImport={historyImport} disabled={historyBusy} />
               <ExportHistory disabled={historyBusy} />
               <SettingCell
@@ -125,7 +146,7 @@ const SettingsContent = () => {
                   </Button>
                 }
               />
-              {isMobile && !embedded ? <ApiKeyConfirm editor={apiKeyEditor} /> : null}
+              {isMobile ? <ApiKeyConfirm editor={apiKeyEditor} /> : null}
             </>
           )}
         </div>

@@ -15,6 +15,8 @@ export const en = {
   sessionDeleteFailed: 'Unable to delete this chat. Please try again.',
   settings: 'Settings',
   appName: 'API usage demo',
+  aiAssistantName: 'AI Assistant',
+  aiAssistantSettings: 'AI Assistant Settings',
   deleteSessionModalContentTitle: 'Delete chat?',
   deleteSessionWithFilesDescription:
     'This chat and its uploaded files will be permanently deleted and cannot be recovered. Delete this chat?',
@@ -104,10 +106,10 @@ export const en = {
   avatarMenuSettingsDialogThemeSelectDarkOption: 'Dark',
   avatarMenuSettingsDialogThemeSelectSystemOption: 'System',
   apiKeyStart: 'Enter an API Key to get started',
-  apiKeyManagedByHost: 'DeepSeek API is managed by MyCHU',
+  apiKeyManagedByHost: 'DeepSeek API',
   apiKeyManagedByHostDescription:
-    'Configure or change it in MyCHU: Options → AI Assistant → DeepSeek API.',
-  openMyChuSettings: 'Open MyCHU settings',
+    'The API key is managed by MyCHU and is not stored with chat history.',
+  openMyChuSettings: 'Open settings',
   apiKeyEdit: 'Edit API Key',
   apiKeyPlaceholder: 'Enter API Key',
   apiKeyVerifying: 'Verifying...',

@@ -440,3 +440,16 @@
     max-width: 100%;
   }
 }
+
+
+/* 嵌入 MyCHU 时设置只剩 API Key 与清空会话，避免底部弹层出现大量空白。 */
+.dialog.embeddedDialog {
+  height: auto;
+}
+
+@media not all and (min-width: 768px) {
+  .dialog.embeddedDialog {
+    height: auto;
+    max-height: calc(100% - 64px);
+  }
+}
