@@ -93,9 +93,35 @@
   gap: 2px;
 }
 
-.appName {
+.brandRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
   width: 100%;
+}
+
+.balance {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.appName {
+  min-width: 0;
+  width: auto;
+  flex: 0 1 auto;
   padding-left: 4px;
   overflow: hidden;
   font-size: 20px;

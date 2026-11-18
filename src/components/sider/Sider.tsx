@@ -17,6 +17,7 @@ import { IconButton } from '../base/IconButton.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
 import { openApiSettings, openSettings } from '../settings/settingsDialogState.js'
+import { callHost, hasHostBridge } from '../../mychu/bridge.js'
 import {
   resetConversationSearch,
   searchConversations,
@@ -36,9 +37,26 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
   const [now, setNow] = useState(Date.now)
+
+  useEffect(() => {
+    if (!hasHostBridge()) { return }
+    let cancelled = false
+    void callHost<{ totalBalance?: string }>('balance.get')
+      .then((value) => {
+        if (!cancelled && typeof value?.totalBalance === 'string') {
+          setBalance(value.totalBalance)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const groups = useMemo(() => groupSessions(sessions, now, t), [sessions, now, t])
   const [deleting, setDeleting] = useState<SessionSummary | null>(null)
   const [deletePending, setDeletePending] = useState(false)
+  const [balance, setBalance] = useState<string | null>(null)
+  const [balanceHidden, setBalanceHidden] = useState(false)
   const [searching, setSearching] = useState(false)
   const [searchClosing, setSearchClosing] = useState(false)
   const [query, setQuery] = useState('')
@@ -110,7 +128,19 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
     <div className={clsx(styles.sider, mobile && styles.mobile)}>
       <div className={styles.top}>
         <div className={styles.titleArea}>
-          <div className={styles.appName}>{appName}</div>
+          <div className={styles.brandRow}>
+            <div className={styles.appName}>{appName}</div>
+            {balance !== null ? (
+              <button
+                type="button"
+                className={styles.balance}
+                aria-label={balanceHidden ? '显示余额' : '隐藏余额'}
+                onClick={() => setBalanceHidden((value) => !value)}
+              >
+                {balanceHidden ? '***' : `￥${balance}`}
+              </button>
+            ) : null}
+          </div>
           {searching || searchClosing ? (
             <div
               className={styles.searchBox}
