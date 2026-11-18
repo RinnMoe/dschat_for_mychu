@@ -332,20 +332,39 @@
 }
 
 
-/* 嵌入 MyCHU 的窄屏：开关保留完整文案并独占一行，操作按钮移到下一行。 */
-@media (max-width: 479px) {
-  .functionRow {
-    flex-wrap: wrap;
-    row-gap: 8px;
-  }
+/*
+ * 嵌入 MyCHU：开关与操作按钮同一行。左侧开关保留完整文案并可横向滚动，
+ * 右侧操作组固定覆盖在开关层上方，避免窄屏把发送/语音/附件挤到第二行。
+ */
+.embeddedFunctionRow {
+  position: relative;
+  flex-wrap: nowrap;
+  overflow: hidden;
 
   .toggles {
-    flex: 1 0 100%;
+    flex: 1;
+    min-width: 0;
+    padding-right: 132px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
   }
 
   .right {
-    width: 100%;
+    position: absolute;
+    top: 50%;
+    right: 12px;
+    z-index: 1;
     margin-left: 0;
-    justify-content: flex-end;
+    padding-left: 10px;
+    background: var(--dsw-specific-input-major);
+    transform: translateY(-50%);
+    box-shadow: -10px 0 12px var(--dsw-specific-input-major);
   }
 }
