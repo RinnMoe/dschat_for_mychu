@@ -11,7 +11,7 @@ import { closeHostPage, hasHostBridge } from '../../mychu/bridge.js'
 import { hostConfig } from '../../mychu/host.js'
 import styles from './MobileHeader.module.css'
 
-/** 移动端顶栏：左侧菜单打开侧边栏；会话页再显示标题与开启新对话 */
+/** 移动端顶栏：返回在左，菜单在右打开侧边栏；会话页显示标题与开启新对话 */
 export const MobileHeader = ({ title }: { title?: string }) => {
   const t = useTranslate()
   const showBack = hostConfig().embedded === true && hostConfig().showBack === true
@@ -26,6 +26,16 @@ export const MobileHeader = ({ title }: { title?: string }) => {
           onClick={() => void closeHostPage()}
         />
       ) : null}
+      <div className={styles.title}>{title}</div>
+      {title === undefined ? null : (
+        <IconButton
+          size="xl"
+          tone="primary"
+          icon={<IconNewChatOutline20 />}
+          aria-label={t('newChat')}
+          onClick={newChat}
+        />
+      )}
       <IconButton
         size="xl"
         tone="primary"
@@ -33,18 +43,6 @@ export const MobileHeader = ({ title }: { title?: string }) => {
         aria-label={t('expandSiderbarButton')}
         onClick={openMobileSider}
       />
-      {title === undefined ? null : (
-        <>
-          <div className={styles.title}>{title}</div>
-          <IconButton
-            size="xl"
-            tone="primary"
-            icon={<IconNewChatOutline20 />}
-            aria-label={t('newChat')}
-            onClick={newChat}
-          />
-        </>
-      )}
     </div>
   )
 }

@@ -195,8 +195,8 @@
 .drawer {
   position: absolute;
   top: 0;
+  right: 0;
   bottom: 0;
-  left: 0;
   z-index: 800;
 }
 
@@ -209,6 +209,8 @@
 .mobile {
   width: 300px;
   max-width: calc(100vw - 48px);
+  border-right: 0;
+  border-left: 1px solid var(--dsw-alias-border-l1);
 
   .listWrap {
     margin-top: 16px;
