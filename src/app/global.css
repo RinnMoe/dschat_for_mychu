@@ -65,3 +65,19 @@ textarea,
   -webkit-user-select: text;
   user-select: text;
 }
+
+@keyframes mychu-enter-fade {
+  from { opacity: 0; }
+}
+
+@keyframes mychu-enter-up {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+@keyframes mychu-enter-down {
+  from { opacity: 0; transform: translateY(-8px); }
+}
+
+@keyframes mychu-enter-message {
+  from { opacity: 0; transform: translateY(8px); }
+}
