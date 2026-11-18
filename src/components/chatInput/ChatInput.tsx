@@ -334,8 +334,12 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
       </div>
       {dragging ? <DragMask /> : null}
     </div>
-    {attachMenuOpen ? (
-      <div className={styles.attachTray}>
+    <div
+      className={styles.attachTray}
+      data-open={attachMenuOpen || undefined}
+      aria-hidden={!attachMenuOpen}
+    >
+      <div className={styles.attachTrayInner}>
         <button
           type="button"
           className={styles.attachAction}
@@ -370,7 +374,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
           <span>{t('attachFile')}</span>
         </button>
       </div>
-    ) : null}
+    </div>
     </div>
   )
 }
