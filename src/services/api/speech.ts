@@ -1,4 +1,5 @@
 import { ApiError, API_ORIGIN, request } from './client.js'
+import { callHost, hasHostBridge } from '../../mychu/bridge.js'
 
 /**
  * 语音接口：
@@ -13,12 +14,33 @@ export type TtsVoice = 'stella' | 'tide'
 /** TTS 输出的裸 PCM 参数：24kHz、单声道、16-bit 小端 */
 export const TTS_SAMPLE_RATE = 24000
 
+const toBase64 = (bytes: Uint8Array): string => {
+  let binary = ''
+  const chunk = 0x8000
+  for (let index = 0; index < bytes.length; index += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunk))
+  }
+  return btoa(binary)
+}
+
 /** 语音识别：audio 为 WAV（单声道 16-bit PCM）或 Ogg Opus，时长不超过 120 秒、大小不超过 8 MiB */
 export const transcribe = async (
   apiKey: string,
   audio: Blob,
   signal?: AbortSignal
 ): Promise<string> => {
+  // MyCHU 内由原生代理上传，避免 WebView CORS 差异，并让 Key 不进入网页请求。
+  if (hasHostBridge()) {
+    const bytes = new Uint8Array(await audio.arrayBuffer())
+    const result = await callHost<{ text?: unknown }>('speech.transcribe', {
+      base64: toBase64(bytes),
+      name: 'recording.wav',
+    })
+    if (typeof result?.text !== 'string') {
+      throw new ApiError('protocol', 'Invalid ASR response')
+    }
+    return result.text
+  }
   const form = new FormData()
   form.append('file', audio, 'recording.wav')
   const response = await request(`${TOOLS_BASE_URL}/asr`, {

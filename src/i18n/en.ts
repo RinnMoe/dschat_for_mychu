@@ -169,6 +169,8 @@ export const en = {
   voiceInputPermissionDenied:
     'Microphone access is blocked. Please allow it in your browser settings.',
   voiceInputNoDevice: 'No microphone detected',
+  voiceInputUnavailable:
+    'Microphone is unavailable. Check the system audio input or close apps using it.',
   voiceInputTooLong: 'Recording is too long. Please shorten it and try again.',
   voiceInputFailed: 'Speech recognition failed. Please try again later.',
   voiceInputEmpty: 'No speech detected',

@@ -21,6 +21,9 @@ const describeRecordingError = (error: unknown): TranslationMessage => {
     if (error.name === 'NotFoundError') {
       return { key: 'voiceInputNoDevice' }
     }
+    if (error.name === 'NotReadableError' || error.name === 'AbortError') {
+      return { key: 'voiceInputUnavailable' }
+    }
   }
   return { key: 'voiceInputFailed' }
 }

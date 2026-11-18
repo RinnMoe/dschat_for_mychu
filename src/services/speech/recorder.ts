@@ -1,10 +1,10 @@
 /**
  * 录音并编码为 ASR 接受的 WAV（单声道、16-bit PCM、16kHz）。
  *
- * AudioContext 以 16kHz 创建，浏览器负责重采样；ScriptProcessorNode 采集 PCM 样本。
- * 录音处理在页面内完成。
+ * 使用设备默认采样率创建 AudioContext，避免部分 Android WebView 拒绝
+ * 指定 16kHz 的 AudioContext；ASR 支持 8k/16k/22.05k/24k/32k/44.1k/48k。
+ * ScriptProcessorNode 采集 PCM 样本，录音处理在页面内完成。
  */
-export const SAMPLE_RATE = 16000
 /** ASR 单次时长上限 120 秒 */
 export const MAX_SECONDS = 120
 
@@ -53,7 +53,8 @@ export const startRecording = async (onLimit: () => void): Promise<Recording> =>
   }
 
   try {
-    context = new AudioContext({ sampleRate: SAMPLE_RATE })
+    context = new AudioContext()
+    const sampleRate = context.sampleRate
     source = context.createMediaStreamSource(stream)
     processor = context.createScriptProcessor(BUFFER_SIZE, 1, 1)
     // 频谱分析用：串在录音链路中间（原样透传），WebKit 不会处理未连到输出的分析节点
@@ -69,7 +70,7 @@ export const startRecording = async (onLimit: () => void): Promise<Recording> =>
       }
       chunks.push(new Float32Array(event.inputBuffer.getChannelData(0)))
       length += BUFFER_SIZE
-      if (length >= MAX_SECONDS * SAMPLE_RATE) {
+      if (length >= MAX_SECONDS * sampleRate) {
         limited = true
         onLimit()
       }
@@ -86,7 +87,7 @@ export const startRecording = async (onLimit: () => void): Promise<Recording> =>
     return {
       stop: async () => {
         release()
-        return length === 0 ? null : encodeWav(chunks, length)
+        return length === 0 ? null : encodeWav(chunks, length, sampleRate)
       },
       cancel: release,
       analyser,
@@ -97,8 +98,8 @@ export const startRecording = async (onLimit: () => void): Promise<Recording> =>
   }
 }
 
-const encodeWav = (chunks: Float32Array[], length: number) => {
-  const samples = Math.min(length, MAX_SECONDS * SAMPLE_RATE)
+const encodeWav = (chunks: Float32Array[], length: number, sampleRate: number) => {
+  const samples = Math.min(length, MAX_SECONDS * sampleRate)
   const buffer = new ArrayBuffer(44 + samples * 2)
   const view = new DataView(buffer)
   const writeString = (offset: number, text: string) => {
@@ -113,8 +114,8 @@ const encodeWav = (chunks: Float32Array[], length: number) => {
   view.setUint32(16, 16, true)
   view.setUint16(20, 1, true) // PCM
   view.setUint16(22, 1, true) // 单声道
-  view.setUint32(24, SAMPLE_RATE, true)
-  view.setUint32(28, SAMPLE_RATE * 2, true)
+  view.setUint32(24, sampleRate, true)
+  view.setUint32(28, sampleRate * 2, true)
   view.setUint16(32, 2, true)
   view.setUint16(34, 16, true)
   writeString(36, 'data')

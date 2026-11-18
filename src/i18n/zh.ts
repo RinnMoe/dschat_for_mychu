@@ -159,6 +159,7 @@ export const zh = {
   voiceInputCancel: '正在转写，点击取消',
   voiceInputPermissionDenied: '无法使用麦克风，请在浏览器设置中允许访问',
   voiceInputNoDevice: '未检测到麦克风',
+  voiceInputUnavailable: '麦克风当前不可用，请检查系统音频输入或关闭占用麦克风的应用',
   voiceInputTooLong: '录音过长，请缩短后重试',
   voiceInputFailed: '语音识别失败，请稍后再试',
   voiceInputEmpty: '未识别到语音内容',
