@@ -289,6 +289,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               event.target.value = ''
             }}
           />
+          {hasDraft ? null : (
           <VoiceButton
             status={voice.status}
             disabled={!voice.available}
@@ -302,6 +303,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               }
             }}
           />
+          )}
           {showStop ? (
             <button
               type="button"
