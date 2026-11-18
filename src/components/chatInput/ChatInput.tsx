@@ -1,16 +1,7 @@
 import clsx from 'clsx'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import {
-  IconCameraOutline16,
-  IconCloseOutline16,
-  IconGlobeLanguageOutline14,
-  IconImageOutline16,
-  IconPaperclipOutline16,
-  IconPlusOutline16,
-  IconSendOutline16,
-  IconStopFill16,
-  IconThinkOutline14,
-} from '../base/icons.js'
+import { MdAdd, MdArrowUpward, MdAttachFile, MdImage, MdPhotoCamera, MdStop } from 'react-icons/md'
+import { IconGlobeLanguageOutline14, IconThinkOutline14 } from '../base/icons.js'
 import { setSearch, setThinking, useSettings } from '../../services/settings.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { sendMessage, stopReply, useChatStore } from '../../services/chat/store.js'
@@ -251,8 +242,13 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             size="m"
             tone="primary"
             className={styles.attachButton}
-            icon={attachMenuOpen ? <IconCloseOutline16 /> : <IconPlusOutline16 />}
+            icon={
+              <span className={styles.attachIcon} data-open={attachMenuOpen || undefined}>
+                <MdAdd size={18} />
+              </span>
+            }
             tooltip={attachMenuOpen ? t('close') : t('uploadFile')}
+            aria-expanded={attachMenuOpen}
             disabled={importingHistory}
             onClick={() => {
               if (ensureApiKey()) {
@@ -322,7 +318,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
                 }
               }}
             >
-              <IconStopFill16 />
+              <MdStop size={16} />
             </button>
           ) : canSend && hasDraft ? (
             <button
@@ -331,7 +327,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
               aria-label={t('send')}
               onClick={send}
             >
-              <IconSendOutline16 />
+              <MdArrowUpward size={18} />
             </button>
           ) : null}
         </div>
@@ -348,7 +344,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             if (ensureApiKey()) { cameraInputRef.current?.click() }
           }}
         >
-          <IconCameraOutline16 />
+          <MdPhotoCamera size={22} />
           <span>{t('attachCamera')}</span>
         </button>
         <button
@@ -359,7 +355,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             if (ensureApiKey()) { photoInputRef.current?.click() }
           }}
         >
-          <IconImageOutline16 />
+          <MdImage size={22} />
           <span>{t('attachAlbum')}</span>
         </button>
         <button
@@ -370,7 +366,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
             if (ensureApiKey()) { fileInputRef.current?.click() }
           }}
         >
-          <IconPaperclipOutline16 />
+          <MdAttachFile size={22} />
           <span>{t('attachFile')}</span>
         </button>
       </div>

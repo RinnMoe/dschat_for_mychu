@@ -303,13 +303,20 @@
 
 .attachButton {
   box-sizing: border-box;
-  border: 1.5px solid var(--dsw-alias-label-primary);
+  border: 1px solid var(--dsw-alias-label-primary);
   background: transparent;
+  -webkit-tap-highlight-color: transparent;
+}
 
-  svg {
-    width: 18px;
-    height: 18px;
-  }
+.attachIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.attachIcon[data-open] {
+  transform: rotate(45deg);
 }
 
 .attachTray {

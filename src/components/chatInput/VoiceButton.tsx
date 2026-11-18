@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useTranslate } from '../../i18n/index.js'
-import { IconMicFill16, IconMicOutline16 } from '../base/icons.js'
+import { MdMic, MdMicNone } from 'react-icons/md'
 import { Tooltip } from '../base/Tooltip.js'
 import type { VoiceInputStatus } from './useVoiceInput.js'
 import styles from './VoiceButton.module.css'
@@ -60,16 +60,16 @@ export const VoiceButton = ({
               <span className={styles.halo} />
               <span className={styles.core} />
               <span className={styles.outline}>
-                <IconMicOutline16 />
+                <MdMicNone size={18} />
               </span>
               <span className={styles.glyph}>
-                <IconMicFill16 />
+                <MdMic size={18} />
               </span>
             </span>
           ) : status === 'transcribing' ? (
             <span className={styles.loading} />
           ) : (
-            <IconMicOutline16 />
+            <MdMicNone size={18} />
           )}
         </button>
       </Tooltip>

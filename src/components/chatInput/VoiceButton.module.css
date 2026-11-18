@@ -25,12 +25,13 @@
   width: 34px;
   height: 34px;
   padding: 0;
-  border: 1.5px solid var(--dsw-alias-label-primary);
+  border: 1px solid var(--dsw-alias-label-primary);
   border-radius: 50%;
   background-color: transparent;
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
   outline: none;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out);
 
   &:active:not(.recording):not(.disabled) {
