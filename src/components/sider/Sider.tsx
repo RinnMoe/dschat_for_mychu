@@ -1,7 +1,8 @@
 import clsx from 'clsx'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import {
+  IconCloseOutline16,
   IconPanelLeftOutline16,
   IconSearchOutline16,
   IconSettingsOutline16,
@@ -16,11 +17,16 @@ import { IconButton } from '../base/IconButton.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
 import { openApiSettings, openSettings } from '../settings/settingsDialogState.js'
+import {
+  resetConversationSearch,
+  searchConversations,
+  type ConversationSearchHit,
+} from '../../services/chat/conversationSearch.js'
 
 import { isEmbedded } from '../../mychu/host.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
-import { SidebarSearch } from './SidebarSearch.js'
+import { SidebarSearchResults } from './SidebarSearch.js'
 import styles from './Sider.module.css'
 
 /** 展开的侧边栏：名称与收起按钮、开启新对话、按时间分组的会话列表、底部设置；移动端放在抽屉里，收起按钮关闭抽屉 */
@@ -34,6 +40,47 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const [deleting, setDeleting] = useState<SessionSummary | null>(null)
   const [deletePending, setDeletePending] = useState(false)
   const [searching, setSearching] = useState(false)
+  const [searchClosing, setSearchClosing] = useState(false)
+  const [query, setQuery] = useState('')
+  const [searchHits, setSearchHits] = useState<ConversationSearchHit[]>([])
+  const [searchLoading, setSearchLoading] = useState(false)
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>()
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>()
+
+  useEffect(() => {
+    if (!searching) {
+      setQuery('')
+      setSearchHits([])
+      return
+    }
+    resetConversationSearch()
+  }, [searching])
+
+  useEffect(() => {
+    clearTimeout(searchTimer.current)
+    if (!searching) { return }
+    if (!query.trim()) {
+      setSearchHits([])
+      setSearchLoading(false)
+      return
+    }
+    setSearchLoading(true)
+    searchTimer.current = setTimeout(() => {
+      void searchConversations(query)
+        .then(setSearchHits)
+        .finally(() => setSearchLoading(false))
+    }, 160)
+    return () => clearTimeout(searchTimer.current)
+  }, [query, searching])
+
+  const closeSearch = () => {
+    if (!searching || searchClosing) { return }
+    setSearchClosing(true)
+    closeTimer.current = setTimeout(() => {
+      setSearching(false)
+      setSearchClosing(false)
+    }, 150)
+  }
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
@@ -62,15 +109,40 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   return (
     <div className={clsx(styles.sider, mobile && styles.mobile)}>
       <div className={styles.top}>
-        <div className={styles.appName}>{appName}</div>
+        {searching || searchClosing ? (
+          <div className={styles.searchBox} data-closing={searchClosing || undefined}>
+            <IconSearchOutline16 />
+            <input
+              autoFocus
+              value={query}
+              className={styles.searchInput}
+              placeholder={t('searchConversationsPlaceholder')}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') { closeSearch() }
+              }}
+            />
+            <IconButton
+              size="xs"
+              icon={<IconCloseOutline16 />}
+              tooltip={t('close')}
+              tooltipPlacement="bottom"
+              onClick={closeSearch}
+            />
+          </div>
+        ) : (
+          <div className={styles.appName}>{appName}</div>
+        )}
         <div className={styles.topActions}>
-          <IconButton
-            size="m"
-            icon={<IconSearchOutline16 />}
-            tooltip={t('searchConversations')}
-            tooltipPlacement="bottom"
-            onClick={() => setSearching(true)}
-          />
+          {searching ? null : (
+            <IconButton
+              size="m"
+              icon={<IconSearchOutline16 />}
+              tooltip={t('searchConversations')}
+              tooltipPlacement="bottom"
+              onClick={() => setSearching(true)}
+            />
+          )}
           <IconButton
             size="m"
             icon={<IconSettingsOutline16 />}
@@ -105,7 +177,10 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
       </button>
       <div className={styles.listWrap}>
         {searching ? (
-          <SidebarSearch
+          <SidebarSearchResults
+            query={query}
+            hits={searchHits}
+            loading={searchLoading}
             onSelect={(id) => {
               selectSession(id)
               setSearching(false)
