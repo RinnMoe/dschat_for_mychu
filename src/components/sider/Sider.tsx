@@ -109,32 +109,36 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   return (
     <div className={clsx(styles.sider, mobile && styles.mobile)}>
       <div className={styles.top}>
-        {searching || searchClosing ? (
-          <div className={styles.searchBox} data-closing={searchClosing || undefined}>
-            <IconSearchOutline16 />
-            <input
-              autoFocus
-              value={query}
-              className={styles.searchInput}
-              placeholder={t('searchConversationsPlaceholder')}
-              onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') { closeSearch() }
-              }}
-            />
-            <IconButton
-              size="xs"
-              icon={<IconCloseOutline16 />}
-              tooltip={t('close')}
-              tooltipPlacement="bottom"
-              onClick={closeSearch}
-            />
-          </div>
-        ) : (
+        <div className={styles.titleArea}>
           <div className={styles.appName}>{appName}</div>
-        )}
+          {searching || searchClosing ? (
+            <div
+              className={styles.searchBox}
+              data-closing={searchClosing || undefined}
+            >
+              <IconSearchOutline16 />
+              <input
+                autoFocus
+                value={query}
+                className={styles.searchInput}
+                placeholder={t('searchConversationsPlaceholder')}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') { closeSearch() }
+                }}
+              />
+              <IconButton
+                size="xs"
+                icon={<IconCloseOutline16 />}
+                tooltip={t('close')}
+                tooltipPlacement="bottom"
+                onClick={closeSearch}
+              />
+            </div>
+          ) : null}
+        </div>
         <div className={styles.topActions}>
-          {searching ? null : (
+          {searching || searchClosing ? null : (
             <IconButton
               size="m"
               icon={<IconSearchOutline16 />}
