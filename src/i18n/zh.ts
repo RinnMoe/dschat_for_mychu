@@ -175,4 +175,9 @@ export const zh = {
   latestReminderLanguage: '中文',
   settingsLocaleZhCN: '简体中文',
   settingsLocaleEnUS: 'English',
+  searchConversations: '搜索对话',
+  searchConversationsPlaceholder: '搜索标题或消息',
+  searchConversationsHint: '输入关键词搜索全部对话',
+  searchNoResults: '没有找到相关对话',
+  searching: '搜索中…',
 } as const

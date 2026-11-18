@@ -185,4 +185,9 @@ export const en = {
   latestReminderLanguage: 'English',
   settingsLocaleZhCN: 'Simplified Chinese',
   settingsLocaleEnUS: 'English',
+  searchConversations: 'Search chats',
+  searchConversationsPlaceholder: 'Search titles or messages',
+  searchConversationsHint: 'Type a keyword to search all chats',
+  searchNoResults: 'No matching chats',
+  searching: 'Searching…',
 } satisfies Record<keyof typeof zh, string>
