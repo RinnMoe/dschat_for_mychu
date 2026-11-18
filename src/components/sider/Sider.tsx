@@ -93,14 +93,20 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           ))}
         </div>
       </div>
-      <div className={styles.bottom}>
-        <button type="button" className={styles.settings} onClick={() => openSettings('general')}>
-          <span className={styles.settingsIcon}>
-            <IconSettingsOutline16 />
-          </span>
-          <span className={styles.settingsLabel}>{t('settings')}</span>
-        </button>
-      </div>
+      {isEmbedded() ? null : (
+        <div className={styles.bottom}>
+          <button
+            type="button"
+            className={styles.settings}
+            onClick={() => openSettings('general')}
+          >
+            <span className={styles.settingsIcon}>
+              <IconSettingsOutline16 />
+            </span>
+            <span className={styles.settingsLabel}>{t('settings')}</span>
+          </button>
+        </div>
+      )}
       {deleting ? (
         <Modal
           title={t('deleteSessionModalContentTitle')}
