@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { TtsVoice } from './api/speech.js'
-import { hostApiKey, isEmbedded } from '../mychu/host.js'
+import { hostApiKey, hostConfig, isEmbedded } from '../mychu/host.js'
 import { normalizeLocation, type UserLocation } from './location.js'
 
 export type Locale = 'zh-CN' | 'en-US'
@@ -93,6 +93,10 @@ const initialLocation = (): UserLocation | null => {
 
 /** 未保存过时跟随系统 */
 const initialThemePreference = (): ThemePreference => {
+  const hostTheme = hostConfig().theme
+  if (hostTheme === 'light' || hostTheme === 'dark') {
+    return hostTheme
+  }
   const saved = read(KEYS.themePreference)
   return saved === 'light' || saved === 'dark' ? saved : 'system'
 }

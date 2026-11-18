@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { useSettings, type ThemePreference } from '../services/settings.js'
+import { hostConfig } from '../mychu/host.js'
 
 export type Theme = 'light' | 'dark'
 
@@ -52,6 +53,23 @@ const applyTheme = (theme: Theme) => {
 
 let appliedTheme: Theme | null = null
 
+const HOST_THEME_STYLE_ID = 'mychu-host-theme'
+
+/** 宿主注入的 Material 3 色板；只覆盖语义变量，不改布局。 */
+const applyHostTheme = () => {
+  const css = hostConfig().themeCss
+  if (!css) {
+    return
+  }
+  let style = document.getElementById(HOST_THEME_STYLE_ID) as HTMLStyleElement | null
+  if (!style) {
+    style = document.createElement('style')
+    style.id = HOST_THEME_STYLE_ID
+    document.head.appendChild(style)
+  }
+  style.textContent = css
+}
+
 const syncTheme = () => {
   const theme = resolveTheme(useSettings.getState().themePreference, getOsTheme())
   if (theme !== appliedTheme) {
@@ -62,6 +80,7 @@ const syncTheme = () => {
 
 /** 首屏渲染前同步应用一次，之后随主题设置与系统深浅色变化更新 */
 export const setupTheme = () => {
+  applyHostTheme()
   syncTheme()
   if (document.readyState !== 'complete') {
     window.addEventListener('load', syncPageBackground, { once: true })

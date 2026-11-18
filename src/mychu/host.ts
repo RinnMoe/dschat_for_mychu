@@ -13,6 +13,8 @@ export type HostConfig = {
   apiKey?: string | null
   showBack?: boolean
   platform?: 'android' | 'other'
+  theme?: 'light' | 'dark'
+  themeCss?: string
 }
 
 export const hostConfig = (): HostConfig => {
