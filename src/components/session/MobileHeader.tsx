@@ -1,8 +1,5 @@
-import {
-  IconArrowLeftOutline20,
-  IconMenuOutline20,
-  IconNewChatOutline20,
-} from '../base/icons.js'
+import { glassLensProps } from '../../app/liquidGlass.js'
+import { IconArrowLeftOutline20, IconMenuOutline20, IconNewChatOutline20 } from '../base/icons.js'
 import { useTranslate } from '../../i18n/index.js'
 import { newChat } from '../../services/chat/store.js'
 import { IconButton } from '../base/IconButton.js'
@@ -21,6 +18,7 @@ export const MobileHeader = ({ title }: { title?: string }) => {
         <IconButton
           size="xl"
           tone="primary"
+          {...glassLensProps}
           icon={<IconArrowLeftOutline20 />}
           aria-label="返回"
           onClick={() => void closeHostPage()}
@@ -31,6 +29,7 @@ export const MobileHeader = ({ title }: { title?: string }) => {
         <IconButton
           size="xl"
           tone="primary"
+          {...glassLensProps}
           icon={<IconNewChatOutline20 />}
           aria-label={t('newChat')}
           onClick={newChat}
@@ -39,6 +38,7 @@ export const MobileHeader = ({ title }: { title?: string }) => {
       <IconButton
         size="xl"
         tone="primary"
+        {...glassLensProps}
         icon={<IconMenuOutline20 />}
         aria-label={t('expandSiderbarButton')}
         onClick={openMobileSider}

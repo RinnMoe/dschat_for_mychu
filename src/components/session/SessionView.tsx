@@ -1,4 +1,5 @@
 import clsx from 'clsx'
+import { useRef } from 'react'
 import { useIsMobile } from '../../app/viewport.js'
 import { useTranslate } from '../../i18n/index.js'
 import type { Session } from '../../services/chat/types.js'
@@ -20,26 +21,34 @@ export const SessionView = ({
 }) => {
   const t = useTranslate()
   const isMobile = useIsMobile()
+  const composerRef = useRef<HTMLDivElement>(null)
   const title = session.title || t('untitledChat')
   return (
     <div className={styles.view}>
-      {isMobile ? (
-        <MobileHeader title={title} />
-      ) : (
-        <div className={styles.header}>
-          <div className={clsx(styles.title, siderCollapsed && styles.withCollapsedSider)}>
-            {title}
+      <MessageList
+        session={session}
+        streaming={streaming}
+        composerRef={composerRef}
+        header={
+          <div className={styles.headerSurface}>
+            {isMobile ? (
+              <MobileHeader title={title} />
+            ) : (
+              <div className={styles.header}>
+                <div className={clsx(styles.title, siderCollapsed && styles.withCollapsedSider)}>
+                  {title}
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
-      <MessageList session={session} streaming={streaming} />
-      <div className={styles.inputContainer}>
-        <ChatInput sessionId={session.id} />
-        <div className={styles.footerMeta}>
-          <div className={styles.caveat}>{t('contentCaveat')}</div>
-          <SessionStats session={session} />
-        </div>
-      </div>
+        }
+        footer={
+          <div className={styles.inputContainer}>
+            <ChatInput sessionId={session.id} composerRef={composerRef} />
+            <SessionStats session={session} />
+          </div>
+        }
+      />
     </div>
   )
 }

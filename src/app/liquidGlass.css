@@ -1,0 +1,132 @@
+.glass-filters {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* Solid Material surfaces remain the fallback for older WebViews and reduced transparency. */
+body[data-mychu-glass] {
+  --glass-bar-fill: var(--dsw-alias-bg-layer-2);
+  --glass-composer-fill: var(--dsw-specific-input-major);
+  --glass-lens-fill: var(--dsw-alias-bg-layer-3);
+  --glass-lens-active: var(--dsw-alias-interactive-bg-active);
+  --glass-rim-light: transparent;
+  --glass-rim-return: transparent;
+  --glass-sheen: transparent;
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and
+  (background-color: color-mix(in srgb, white 50%, transparent)) {
+  @media not (prefers-reduced-transparency: reduce) {
+    @media not (forced-colors: active) {
+      body[data-mychu-glass] {
+        --glass-bar-fill: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 62%, transparent);
+        --glass-composer-fill: color-mix(in srgb, var(--dsw-specific-input-major) 82%, transparent);
+        --glass-lens-fill: color-mix(in srgb, var(--dsw-alias-bg-base) 36%, transparent);
+        --glass-lens-active: color-mix(in srgb, var(--dsw-alias-bg-layer-3) 46%, transparent);
+        --glass-bar-filter: blur(16px) saturate(112%);
+        --glass-bar-fade: 32px;
+        --glass-composer-filter: blur(16px) saturate(122%);
+        --glass-lens-filter: var(--glass-refraction, blur(0px)) blur(2px) saturate(122%);
+        /* Web equivalents of MyCHU's subdued Fresnel rim and touch glow. */
+        --glass-rim-light: rgba(255, 255, 255, 0.3);
+        --glass-rim-return: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent);
+        --glass-sheen: rgba(255, 255, 255, 0.18);
+      }
+
+      body[data-mychu-glass][data-ds-dark-theme] {
+        --glass-bar-fill: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 72%, transparent);
+        --glass-composer-fill: color-mix(in srgb, var(--dsw-specific-input-major) 86%, transparent);
+        --glass-lens-fill: color-mix(in srgb, var(--dsw-alias-bg-base) 42%, transparent);
+        --glass-rim-light: rgba(228, 240, 255, 0.22);
+        --glass-sheen: rgba(216, 234, 255, 0.1);
+      }
+    }
+  }
+}
+
+body[data-mychu-glass] button[data-glass-lens] {
+  --glass-light-position: var(--glass-pointer-position, 26% 14%);
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  border: 1px solid var(--dsw-alias-border-l1);
+  background-color: var(--glass-lens-fill);
+  -webkit-backdrop-filter: var(--glass-lens-filter, none);
+  backdrop-filter: var(--glass-lens-filter, none);
+  transition:
+    background-color 160ms ease,
+    transform 240ms cubic-bezier(0.2, 0.8, 0.3, 1.25);
+
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  &::before {
+    inset: -1px;
+    padding: 1px;
+    background:
+      radial-gradient(
+        ellipse at var(--glass-light-position),
+        var(--glass-rim-light),
+        transparent 56%
+      ),
+      radial-gradient(ellipse at 82% 100%, var(--glass-rim-return), transparent 49%);
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+
+  &::after {
+    inset: 1px;
+    background: radial-gradient(
+      ellipse 50% 42% at var(--glass-light-position),
+      var(--glass-sheen),
+      transparent 80%
+    );
+    opacity: 0.45;
+    transition: opacity 160ms ease;
+  }
+
+  &:hover:not(:disabled),
+  &:active:not(:disabled) {
+    background-color: var(--glass-lens-active);
+  }
+
+  &:hover:not(:disabled)::after {
+    opacity: 0.65;
+  }
+
+  &:active:not(:disabled) {
+    transform: scale(1.04, 0.93);
+    transition-duration: 100ms;
+
+    &::after {
+      opacity: 1;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-mychu-glass] button[data-glass-lens] {
+    --glass-light-position: 26% 14%;
+    transition: none;
+
+    &::after {
+      transition: none;
+    }
+
+    &:active:not(:disabled) {
+      transform: none;
+    }
+  }
+}

@@ -2,8 +2,11 @@
   position: relative;
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
   overflow-y: auto;
   overscroll-behavior-y: contain;
+  scroll-padding-block-start: calc(var(--message-header-height, 0px) + var(--glass-bar-fade, 0px));
   scrollbar-gutter: stable both-edges;
   scrollbar-color: var(--scroll-color) transparent;
 }
@@ -14,7 +17,15 @@
   }
 }
 
+.header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  flex: none;
+}
+
 .column {
+  flex: none;
   width: calc(var(--message-list-max-width) - 2 * var(--message-list-padding-horizontal));
   max-width: calc(100% - 40px);
   margin: 0 auto;
@@ -38,6 +49,26 @@
   }
   > *:nth-child(n + 6) {
     animation-delay: 130ms;
+  }
+}
+
+.footer {
+  /* Keep the input in the scroll extent so the last reply can clear it at the bottom. */
+  position: sticky;
+  inset-block-end: 0;
+  z-index: 1;
+  flex: none;
+  margin-block-start: auto;
+  pointer-events: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: var(--composer-midpoint, 50%);
+    inset-block-end: 0;
+    z-index: -1;
+    background: linear-gradient(to bottom, transparent, var(--dsw-alias-bg-base) 60%);
   }
 }
 

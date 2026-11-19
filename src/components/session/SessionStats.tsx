@@ -1,193 +1,336 @@
-import { useMemo, useState } from 'react'
-import { MdStorage } from 'react-icons/md'
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { computeConversationStats, type ConversationStats } from '../../services/chat/stats.js'
 import type { Session } from '../../services/chat/types.js'
+import { useSettings, type Locale } from '../../services/settings.js'
 import { Modal } from '../base/Modal.js'
 import styles from './SessionStats.module.css'
 
-type StatsTab = 'overview' | 'tokens' | 'context'
+const tabs = [
+  { key: 'overview', label: 'sessionStatsTabOverview' },
+  { key: 'tokens', label: 'sessionStatsTabTokens' },
+  { key: 'context', label: 'sessionStatsTabContext' },
+] as const
 
-const number = new Intl.NumberFormat('en-US')
+type StatsTab = (typeof tabs)[number]['key']
 
-const compact = (value: number): string => {
-  if (value >= 1_000_000) { return `${(value / 1_000_000).toFixed(1)}M` }
-  if (value >= 1_000) { return `${(value / 1_000).toFixed(1)}k` }
-  return `${Math.round(value)}`
+const createFormatters = (locale: Locale) => {
+  const number = new Intl.NumberFormat(locale)
+  const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 })
+  const ratio = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 })
+  const minutes = new Intl.NumberFormat(locale, {
+    style: 'unit',
+    unit: 'minute',
+    unitDisplay: 'narrow',
+  })
+  const seconds = new Intl.NumberFormat(locale, {
+    style: 'unit',
+    unit: 'second',
+    unitDisplay: 'narrow',
+    maximumFractionDigits: 2,
+  })
+
+  return {
+    number: (value: number) => number.format(Math.round(value)),
+    compact: (value: number) => compact.format(value),
+    percent: (value: number | null) =>
+      value === null
+        ? '—'
+        : value > 0 && value < 0.01
+          ? '<' + ratio.format(0.0001)
+          : ratio.format(value / 100),
+    duration: (ms: number) => {
+      if (ms < 60_000) {
+        return seconds.format(ms / 1000)
+      }
+      const totalSeconds = Math.round(ms / 1000)
+      return minutes.format(Math.floor(totalSeconds / 60)) + ' ' + seconds.format(totalSeconds % 60)
+    },
+  }
 }
 
-const duration = (ms: number): string => {
-  const seconds = Math.max(0, Math.round(ms / 1000))
-  const minutes = Math.floor(seconds / 60)
-  return minutes > 0 ? `${minutes}分${seconds % 60}秒` : `${seconds}秒`
-}
+type PanelProps = { stats: ConversationStats; format: ReturnType<typeof createFormatters> }
 
-const percent = (value: number | null): string =>
-  value === null ? '—' : `${Math.round(value)}%`
-
-const Row = ({ label, value }: { label: string; value: string }) => (
-  <div className={styles.row}>
-    <span>{label}</span>
-    <span>{value}</span>
+const Metric = ({ label, value, unit }: { label: string; value: string; unit?: string }) => (
+  <div>
+    <dt>{label}</dt>
+    <dd className={styles.metricValue}>
+      {value}
+      {unit ? <span>{unit}</span> : null}
+    </dd>
   </div>
 )
 
-const OverviewRows = ({ stats }: { stats: ConversationStats }) => {
+const Row = ({ label, value }: { label: ReactNode; value: string }) => (
+  <div className={styles.row}>
+    <dt>{label}</dt>
+    <dd>{value}</dd>
+  </div>
+)
+
+const ContextGauge = ({ stats, format, detailed = false }: PanelProps & { detailed?: boolean }) => {
   const t = useTranslate()
   return (
-    <div className={styles.rows}>
-      <Row label={t('sessionStatsModelTime')} value={stats.modelMs > 0 ? duration(stats.modelMs) : '—'} />
-      <Row label={t('sessionStatsToolTime')} value={stats.toolMs === null ? '—' : duration(stats.toolMs)} />
-      <Row
-        label={t('sessionStatsTtft')}
-        value={stats.ttftMs === null ? '—' : `${(stats.ttftMs / 1000).toFixed(1)}秒`}
-      />
-      <Row label={t('sessionStatsTps')} value={stats.tps === null ? '—' : `${stats.tps.toFixed(0)} tok/s`} />
-      <Row label={t('sessionStatsTokens')} value={compact(stats.totalTokens)} />
-      <Row label={t('sessionStatsCacheHit')} value={percent(stats.cacheHitPercent)} />
-      <Row label={t('sessionStatsContext')} value={percent(stats.contextPercent)} />
-    </div>
+    <section
+      className={styles.contextCard}
+      data-detailed={detailed || undefined}
+      aria-label={t('sessionStatsContext')}
+    >
+      <div className={styles.cardHeading}>
+        <h3>{t('sessionStatsContext')}</h3>
+        <strong>{format.percent(stats.contextPercent)}</strong>
+      </div>
+      {stats.contextPercent === null ? (
+        <p className={styles.note}>{t('sessionStatsNoContext')}</p>
+      ) : (
+        <>
+          <progress
+            className={styles.gauge}
+            max={100}
+            value={stats.contextPercent}
+            aria-label={t('sessionStatsContext')}
+          />
+          {detailed ? null : (
+            <span className={styles.gaugeCaption}>
+              {t('sessionStatsContextRatio', {
+                used: format.number(stats.contextUsedTokens),
+                limit: format.number(stats.contextWindow),
+              })}
+            </span>
+          )}
+        </>
+      )}
+    </section>
   )
 }
 
-const TokenRows = ({ stats }: { stats: ConversationStats }) => {
+const OverviewPanel = ({ stats, format }: PanelProps) => {
   const t = useTranslate()
   return (
     <>
-      <div className={styles.sectionHeader}>
-        <span className={styles.sectionTitle}>
-          <MdStorage size={16} />
-          {t('sessionStatsTokenUsage')}
-        </span>
-        <span>{number.format(stats.totalTokens)} tok</span>
-      </div>
-      <div className={styles.rows}>
-        <Row label={t('sessionStatsCacheHit')} value={percent(stats.cacheHitPercent)} />
-        <Row label={t('sessionStatsUncachedInput')} value={`${number.format(stats.uncachedInputTokens)} tok`} />
-        <Row label={t('sessionStatsCacheRead')} value={`${number.format(stats.cacheReadTokens)} tok`} />
-        <Row label={t('sessionStatsOutput')} value={`${number.format(stats.outputTokens)} tok`} />
-      </div>
-    </>
-  )
-}
-
-const ContextRows = ({ stats }: { stats: ConversationStats }) => {
-  const t = useTranslate()
-  const used = stats.contextUsedTokens
-  return (
-    <>
-      <div className={styles.contextHeader}>
-        <span>
-          {t('sessionStatsContextUsed')} {percent(stats.contextPercent)}
-        </span>
-        <span>
-          ~{compact(used)} / {compact(stats.contextWindow)}
-        </span>
-      </div>
-      <div className={styles.bar} aria-hidden>
-        <span
-          className={styles.segmentMessages}
-          style={{ width: `${stats.contextPercent ?? 0}%` }}
+      <dl className={styles.metrics}>
+        <Metric
+          label={t('sessionStatsTotalTokens')}
+          value={stats.totalTokens > 0 ? format.number(stats.totalTokens) : '—'}
         />
-      </div>
-      <div className={styles.rows}>
-        <div className={styles.legendRow}>
-          <span className={styles.legendLabel}>
-            <span className={styles.swatchSystem} />
-            {t('sessionStatsSystemPrompt')}
-          </span>
-          <span>—</span>
-        </div>
-        <div className={styles.legendRow}>
-          <span className={styles.legendLabel}>
-            <span className={styles.swatchTools} />
-            {t('sessionStatsToolDefinitions')}
-          </span>
-          <span>—</span>
-        </div>
-        <div className={styles.legendRow}>
-          <span className={styles.legendLabel}>
-            <span className={styles.swatchMessages} />
-            {t('sessionStatsMessages')}
-          </span>
-          <span>~{compact(used)} tok</span>
-        </div>
-      </div>
+        <Metric
+          label={t('sessionStatsTps')}
+          value={stats.tps === null ? '—' : format.number(stats.tps)}
+          unit={stats.tps === null ? undefined : 'tok/s'}
+        />
+      </dl>
+      <dl className={styles.rows}>
+        <Row
+          label={t('sessionStatsTtft')}
+          value={stats.ttftMs === null ? '—' : format.duration(stats.ttftMs)}
+        />
+        <Row
+          label={t('sessionStatsModelTime')}
+          value={stats.modelMs > 0 ? format.duration(stats.modelMs) : '—'}
+        />
+        {stats.toolMs === null ? null : (
+          <Row label={t('sessionStatsToolTime')} value={format.duration(stats.toolMs)} />
+        )}
+      </dl>
+      <ContextGauge stats={stats} format={format} />
     </>
   )
 }
+
+const TokensPanel = ({ stats, format }: PanelProps) => {
+  const t = useTranslate()
+  if (stats.totalTokens === 0) {
+    return <p className={styles.empty}>{t('sessionStatsNoTokens')}</p>
+  }
+  const segments = [
+    {
+      label: t('sessionStatsUncachedInput'),
+      count: stats.uncachedInputTokens - stats.cacheCreationTokens,
+      color: styles.inputSegment,
+    },
+    {
+      label: t('sessionStatsCacheRead'),
+      count: stats.cacheReadTokens,
+      color: styles.cacheReadSegment,
+    },
+    {
+      label: t('sessionStatsCacheWrite'),
+      count: stats.cacheCreationTokens,
+      color: styles.cacheWriteSegment,
+    },
+    { label: t('sessionStatsOutput'), count: stats.outputTokens, color: styles.outputSegment },
+  ]
+  return (
+    <>
+      <dl className={styles.metrics}>
+        <Metric label={t('sessionStatsTotalTokens')} value={format.number(stats.totalTokens)} />
+        <Metric label={t('sessionStatsCacheHit')} value={format.percent(stats.cacheHitPercent)} />
+      </dl>
+      <div className={styles.distribution} aria-hidden="true">
+        {segments.map(({ label, count, color }) =>
+          count > 0 ? <span key={label} className={color} style={{ flexGrow: count }} /> : null
+        )}
+      </div>
+      <dl className={styles.rows}>
+        {segments.map(({ label, count, color }) => (
+          <Row
+            key={label}
+            label={
+              <span className={styles.legendLabel}>
+                <span className={color} aria-hidden="true" />
+                {label}
+              </span>
+            }
+            value={format.number(count)}
+          />
+        ))}
+      </dl>
+    </>
+  )
+}
+
+const ContextPanel = ({ stats, format }: PanelProps) => {
+  const t = useTranslate()
+  const remaining = Math.max(0, stats.contextWindow - stats.contextUsedTokens)
+  return (
+    <>
+      <ContextGauge stats={stats} format={format} detailed />
+      <dl className={styles.rows}>
+        <Row
+          label={t('sessionStatsContextLimit')}
+          value={format.number(stats.contextWindow) + ' tok'}
+        />
+        {stats.contextPercent === null ? null : (
+          <>
+            <Row
+              label={t('sessionStatsContextInput')}
+              value={format.number(stats.contextUsedTokens) + ' tok'}
+            />
+            <Row
+              label={t('sessionStatsContextRemaining')}
+              value={format.number(remaining) + ' tok'}
+            />
+          </>
+        )}
+      </dl>
+      <p className={styles.note}>{t('sessionStatsContextExplanation')}</p>
+    </>
+  )
+}
+
+const tabPanels = { overview: OverviewPanel, tokens: TokensPanel, context: ContextPanel }
 
 /** 输入框底部的会话统计摘要；点击打开完整统计。 */
 export const SessionStats = ({ session }: { session: Session }) => {
   const t = useTranslate()
+  const locale = useSettings((state) => state.locale)
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<StatsTab>('overview')
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const tabListRef = useRef<HTMLDivElement>(null)
+  const id = useId()
   const stats = useMemo(() => computeConversationStats(session), [session])
+  const format = useMemo(() => createFormatters(locale), [locale])
+  const rounds = t('sessionStatsRounds', { rounds: stats.rounds, steps: stats.steps })
+
+  const handleTabKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+    const index = tabs.findIndex(({ key }) => key === tab)
+    let next = index
+    switch (event.key) {
+      case 'ArrowRight':
+        next = (index + 1) % tabs.length
+        break
+      case 'ArrowLeft':
+        next = (index + tabs.length - 1) % tabs.length
+        break
+      case 'Home':
+        next = 0
+        break
+      case 'End':
+        next = tabs.length - 1
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    setTab(tabs[next].key)
+    tabListRef.current?.querySelectorAll('button')[next]?.focus()
+  }
 
   return (
     <>
       <button
+        ref={triggerRef}
         type="button"
         className={styles.summary}
         aria-label={t('sessionStats')}
-        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        onClick={() => {
+          setTab('overview')
+          setOpen(true)
+        }}
       >
-        <span>{t('sessionStatsRounds', { rounds: stats.rounds, steps: stats.steps })}</span>
-        <span>·</span>
-        <span>{stats.tps === null ? '—' : `${stats.tps.toFixed(0)} tok/s`}</span>
-        <span>·</span>
-        <span>{compact(stats.totalTokens)} tok</span>
-        <span>·</span>
-        <span>{percent(stats.contextPercent)}</span>
+        <span>{rounds}</span>
+        {stats.tps === null ? null : <span>{format.number(stats.tps)} tok/s</span>}
+        {stats.totalTokens > 0 ? <span>{format.compact(stats.totalTokens)} tok</span> : null}
+        {stats.contextPercent === null ? null : <span>{format.percent(stats.contextPercent)}</span>}
       </button>
       {open ? (
         <Modal
           title={
-            <div className={styles.titleRow}>
-              <span>{t('sessionStats')}</span>
-              <span className={styles.titleMeta}>
-                {t('sessionStatsRounds', { rounds: stats.rounds, steps: stats.steps })}
-              </span>
-            </div>
+            <>
+              <span className={styles.title}>{t('sessionStats')}</span>
+              <span className={styles.titleMeta}>{rounds}</span>
+            </>
           }
           closable
-          onClose={() => setOpen(false)}
+          className={styles.dialog}
+          mainClassName={styles.dialogMain}
+          onClose={() => {
+            setOpen(false)
+            triggerRef.current?.focus({ preventScroll: true })
+          }}
         >
-          <div className={styles.tabs} role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'overview'}
-              className={styles.tab}
-              data-active={tab === 'overview' || undefined}
-              onClick={() => setTab('overview')}
-            >
-              {t('sessionStatsTabOverview')}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'tokens'}
-              className={styles.tab}
-              data-active={tab === 'tokens' || undefined}
-              onClick={() => setTab('tokens')}
-            >
-              {t('sessionStatsTabTokens')}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'context'}
-              className={styles.tab}
-              data-active={tab === 'context' || undefined}
-              onClick={() => setTab('context')}
-            >
-              {t('sessionStatsTabContext')}
-            </button>
+          <div
+            ref={tabListRef}
+            className={styles.tabs}
+            role="tablist"
+            aria-label={t('sessionStats')}
+            onKeyDown={handleTabKeys}
+          >
+            {tabs.map(({ key, label }) => (
+              <button
+                key={key}
+                id={id + '-tab-' + key}
+                type="button"
+                role="tab"
+                aria-controls={id + '-panel-' + key}
+                aria-selected={tab === key}
+                tabIndex={tab === key ? 0 : -1}
+                autoFocus={key === 'overview'}
+                className={styles.tab}
+                onClick={() => setTab(key)}
+              >
+                {t(label)}
+              </button>
+            ))}
           </div>
-          {tab === 'overview' ? <OverviewRows stats={stats} /> : null}
-          {tab === 'tokens' ? <TokenRows stats={stats} /> : null}
-          {tab === 'context' ? <ContextRows stats={stats} /> : null}
+          {tabs.map(({ key }) => {
+            const Panel = tabPanels[key]
+            return (
+              <div
+                key={key}
+                id={id + '-panel-' + key}
+                className={styles.panel}
+                role="tabpanel"
+                aria-labelledby={id + '-tab-' + key}
+                tabIndex={0}
+                hidden={tab !== key}
+              >
+                <Panel stats={stats} format={format} />
+              </div>
+            )
+          })}
         </Modal>
       ) : null}
     </>

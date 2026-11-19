@@ -21,6 +21,13 @@
   overflow: hidden;
 }
 
+.floating {
+  outline: 1px solid var(--dsw-alias-border-l1);
+  background: var(--glass-composer-fill, var(--dsw-specific-input-major));
+  -webkit-backdrop-filter: var(--glass-composer-filter, none);
+  backdrop-filter: var(--glass-composer-filter, none);
+}
+
 .attachments {
   display: flex;
   align-items: flex-end;

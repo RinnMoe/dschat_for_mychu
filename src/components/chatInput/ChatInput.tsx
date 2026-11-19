@@ -1,5 +1,13 @@
 import clsx from 'clsx'
-import { memo, useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type RefObject,
+} from 'react'
 import { MdAdd, MdArrowUpward, MdAttachFile, MdImage, MdPhotoCamera, MdStop } from 'react-icons/md'
 import { IconGlobeLanguageOutline14, IconThinkOutline14 } from '../base/icons.js'
 import { setSearch, setThinking, useSettings } from '../../services/settings.js'
@@ -29,13 +37,19 @@ import { Spectrum } from './Spectrum.js'
 import { useTranslate } from '../../i18n/index.js'
 import styles from './ChatInput.module.css'
 
+type ChatInputProps = {
+  sessionId: string | null
+  composerRef?: RefObject<HTMLDivElement>
+}
+
 /** 输入框：自适应高度的文本框 + 文件 + 深度思考与智能搜索开关 + 语音输入 + 发送 / 停止 */
-export const ChatInput = memo(function ChatInput({ sessionId }: { sessionId: string | null }) {
+export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
+  const { sessionId } = props
   // 切换目标时释放录音、转写和 DOM 状态；文字与附件由草稿服务保留。
-  return <Input key={sessionId === null ? 'new' : `session:${sessionId}`} sessionId={sessionId} />
+  return <Input key={sessionId === null ? 'new' : `session:${sessionId}`} {...props} />
 })
 
-const Input = ({ sessionId }: { sessionId: string | null }) => {
+const Input = ({ sessionId, composerRef }: ChatInputProps) => {
   const t = useTranslate()
   const draft = useDrafts((state) => state.drafts.get(sessionId) ?? EMPTY_DRAFT)
   const { text, attachments } = draft
@@ -142,7 +156,8 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   return (
     <div className={styles.root}>
       <div
-        className={styles.wrapper}
+        ref={composerRef}
+        className={clsx(styles.wrapper, sessionId !== null && styles.floating)}
         onClick={(event) => {
           if (event.target === event.currentTarget) {
             textareaRef.current?.focus({ preventScroll: true })

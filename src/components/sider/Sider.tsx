@@ -24,7 +24,7 @@ import {
   type ConversationSearchHit,
 } from '../../services/chat/conversationSearch.js'
 
-import { isEmbedded } from '../../mychu/host.js'
+import { usesMyChuLayout } from '../../mychu/host.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
 import { SidebarSearchResults } from './SidebarSearch.js'
@@ -33,7 +33,8 @@ import styles from './Sider.module.css'
 /** 展开的侧边栏：名称与收起按钮、开启新对话、按时间分组的会话列表、底部设置；移动端放在抽屉里，收起按钮关闭抽屉 */
 export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const t = useTranslate()
-  const appName = isEmbedded() ? t('aiAssistantName') : t('appName')
+  const myChuLayout = usesMyChuLayout()
+  const appName = myChuLayout ? t('aiAssistantName') : t('appName')
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
   const [now, setNow] = useState(Date.now)
@@ -239,7 +240,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           </div>
         )}
       </div>
-      {isEmbedded() ? null : (
+      {myChuLayout ? null : (
         <div className={styles.bottom}>
           <button
             type="button"

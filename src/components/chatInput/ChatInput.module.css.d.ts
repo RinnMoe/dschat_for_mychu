@@ -1,6 +1,7 @@
 declare const styles: {
   readonly root: string
   readonly wrapper: string
+  readonly floating: string
   readonly attachments: string
   readonly attachment: string
   readonly remove: string

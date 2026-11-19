@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import {
   buildMessageVersions,
   getVisibleMessages,
@@ -31,9 +40,23 @@ const getUploadRetryId = (messages: Message[], streaming: boolean) => {
 const STICKY_THRESHOLD = 40
 const EMPTY_VERSIONS: MessageVersions = { ids: [], index: -1 }
 
-export const MessageList = ({ session, streaming }: { session: Session; streaming: boolean }) => {
+export const MessageList = ({
+  session,
+  streaming,
+  composerRef,
+  header,
+  footer,
+}: {
+  session: Session
+  streaming: boolean
+  composerRef: RefObject<HTMLDivElement>
+  header: ReactNode
+  footer: ReactNode
+}) => {
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const headerRef = useRef<HTMLDivElement>(null)
+  const footerRef = useRef<HTMLDivElement>(null)
   const stickyRef = useRef(true)
   const scrollTopRef = useRef(0)
   const restoreScrollRef = useRef<{ messageId: string; top: number } | null>(null)
@@ -61,14 +84,25 @@ export const MessageList = ({ session, streaming }: { session: Session; streamin
   useLayoutEffect(() => {
     const content = contentRef.current
     const scroll = scrollRef.current
-    if (!content || !scroll) {
+    const headerElement = headerRef.current
+    const footer = footerRef.current
+    const composer = composerRef.current
+    if (!content || !scroll || !headerElement || !footer || !composer) {
       return
     }
-    const observer = new ResizeObserver(scrollToBottom)
+    const observer = new ResizeObserver(() => {
+      scroll.style.setProperty('--message-header-height', `${headerElement.offsetHeight}px`)
+      scroll.style.scrollPaddingBlockEnd = `${footer.offsetHeight}px`
+      footer.style.setProperty('--composer-midpoint', `${composer.offsetHeight / 2}px`)
+      scrollToBottom()
+    })
     observer.observe(content)
     observer.observe(scroll)
+    observer.observe(headerElement)
+    observer.observe(footer)
+    observer.observe(composer)
     return () => observer.disconnect()
-  }, [scrollToBottom])
+  }, [composerRef, scrollToBottom])
 
   // 切换版本后将选择器留在原位置，避免回答长短变化导致操作区跳出视口。
   useLayoutEffect(() => {
@@ -127,6 +161,9 @@ export const MessageList = ({ session, streaming }: { session: Session; streamin
   return (
     <ScrollToBottomContext.Provider value={scrollToBottom}>
       <div ref={scrollRef} className={styles.container}>
+        <div ref={headerRef} className={styles.header}>
+          {header}
+        </div>
         <div ref={contentRef} className={styles.column}>
           {messages.map((message, index) =>
             message.role === 'user' ? (
@@ -154,6 +191,9 @@ export const MessageList = ({ session, streaming }: { session: Session; streamin
               />
             )
           )}
+        </div>
+        <div ref={footerRef} className={styles.footer}>
+          {footer}
         </div>
       </div>
     </ScrollToBottomContext.Provider>

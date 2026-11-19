@@ -27,6 +27,10 @@ export const hostConfig = (): HostConfig => {
 
 export const isEmbedded = (): boolean => hostConfig().embedded === true
 
+/** 浏览器默认预览 MyCHU 界面，宿主能力仍由原生配置决定。 */
+export const usesMyChuLayout = (): boolean =>
+  isEmbedded() || new URLSearchParams(window.location.search).get('view') !== 'standalone'
+
 export const hostApiKey = (): string | null => {
   const value = hostConfig().apiKey
   return typeof value === 'string' && value.trim() ? value.trim() : null

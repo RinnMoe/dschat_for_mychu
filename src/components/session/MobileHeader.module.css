@@ -1,7 +1,7 @@
 .header {
-  animation: mychu-enter-down 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   display: flex;
   align-items: center;
+  gap: 4px;
   flex-shrink: 0;
   box-sizing: border-box;
   height: 60px;
@@ -17,8 +17,4 @@
   text-overflow: ellipsis;
   font: var(--dsw-font-s-strong-14);
   color: var(--dsw-alias-label-primary);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .header { animation: none; }
 }
