@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { MdAdd, MdArrowUpward, MdAttachFile, MdImage, MdPhotoCamera, MdStop } from 'react-icons/md'
 import { IconGlobeLanguageOutline14, IconThinkOutline14 } from '../base/icons.js'
 import { setSearch, setThinking, useSettings } from '../../services/settings.js'
@@ -19,7 +19,6 @@ import { stopReadAloud } from '../../services/speech/readAloud.js'
 import { IconButton } from '../base/IconButton.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
-import { isEmbedded } from '../../mychu/host.js'
 import { DragMask, useFileDrop } from './DragMask.js'
 import { showToast } from '../base/toastState.js'
 import { ACCEPT, useUploads } from '../../services/attachments.js'
@@ -54,30 +53,6 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   const photoInputRef = useRef<HTMLInputElement>(null)
   const [attachMenuOpen, setAttachMenuOpen] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-  const togglesRef = useRef<HTMLDivElement>(null)
-
-  useLayoutEffect(() => {
-    const toggles = togglesRef.current
-    if (!toggles) {
-      return
-    }
-
-    // MyCHU 嵌入模式始终展示开关文字；窄屏由 CSS 换行，不再退化成纯图标。
-    if (isEmbedded()) {
-      toggles.classList.remove(styles.collapsedToggles)
-      return
-    }
-
-    const updateLabels = () => {
-      toggles.classList.remove(styles.collapsedToggles)
-      toggles.classList.toggle(styles.collapsedToggles, toggles.scrollWidth > toggles.clientWidth)
-    }
-
-    updateLabels()
-    const observer = new ResizeObserver(updateLabels)
-    observer.observe(toggles)
-    return () => observer.disconnect()
-  }, [t])
 
   const acceptFiles = (files: File[]) => {
     if (files.length === 0 || useChatStore.getState().importingHistory || !ensureApiKey()) {
@@ -87,6 +62,11 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     if (error) {
       showToast(error)
     }
+  }
+  const acceptSelectedFiles = (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget
+    acceptFiles(Array.from(input.files ?? []))
+    input.value = ''
   }
   const retryFile = useCallback(
     (id: string) => {
@@ -137,7 +117,7 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
   // 排队、上传中或上传失败的附件都留在输入框，全部上传成功后才能发送
   const canSend = !importingHistory && !streaming && voice.status === 'idle' && draftReady
   const hasDraft = text.trim().length > 0 || attachments.length > 0
-  const showStop = Boolean(streaming && sessionId) || recording
+  const showVoice = voice.status !== 'idle' || (!streaming && !hasDraft)
 
   const send = () => {
     if (
@@ -161,222 +141,216 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
 
   return (
     <div className={styles.root}>
-    <div
-      className={clsx(styles.wrapper, sessionId === null ? styles.home : styles.session)}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) {
-          textareaRef.current?.focus({ preventScroll: true })
-        }
-      }}
-    >
-      <DraftAttachments items={attachments} onRetry={retryFile} onRemove={removeFile} />
-      <div className={styles.textareaWrapper}>
-        <textarea
-          ref={textareaRef}
-          className={clsx(styles.textarea, recording && isMobile && styles.textareaHidden)}
-          placeholder={t('chatInputPlaceholderChat')}
-          rows={2}
-          // 移动端不自动聚焦，避免一打开就弹出键盘
-          autoFocus={!isMobile}
-          disabled={importingHistory}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          onMouseDown={(event) => {
-            // 首次点击时手动聚焦，避免 Safari 把整个页面滚到输入框位置。
-            if (isMobile && event.button === 0 && document.activeElement !== event.currentTarget) {
-              event.preventDefault()
-              event.currentTarget.focus({ preventScroll: true })
-            }
-          }}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault()
-              send()
-            }
-          }}
-          onPaste={(event) => {
-            const files = Array.from(event.clipboardData.files)
-            if (files.length > 0) {
-              event.preventDefault()
-              acceptFiles(files)
-            }
-          }}
-        />
-        {recording && isMobile ? <Spectrum getAnalyser={voice.getAnalyser} /> : null}
-        <div className={styles.mirror} aria-hidden>
-          {`${text}\n`}
-        </div>
-      </div>
       <div
-        className={clsx(styles.functionRow, isEmbedded() && styles.embeddedFunctionRow)}
+        className={styles.wrapper}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            textareaRef.current?.focus({ preventScroll: true })
+          }
+        }}
       >
-        {/* 深度思考 / 智能搜索开关，tooltip 在按钮上方 */}
-        <div ref={togglesRef} className={styles.toggles}>
-          <Tooltip content={t('deactivatedThinkTooltip')}>
-            <button
-              type="button"
-              className={clsx(styles.toggle, thinking && styles.selected)}
-              aria-label={t('thinkingSwitch')}
-              aria-pressed={thinking}
-              onClick={() => setThinking(!thinking)}
-            >
-              <IconThinkOutline14 />
-              <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
-            </button>
-          </Tooltip>
-          <Tooltip content={t('deactivatedSearchTooltip')}>
-            <button
-              type="button"
-              className={clsx(styles.toggle, search && styles.selected)}
-              aria-label={t('search')}
-              aria-pressed={search}
-              onClick={() => setSearch(!search)}
-            >
-              <IconGlobeLanguageOutline14 />
-              <span className={styles.toggleLabel}>{t('search')}</span>
-            </button>
-          </Tooltip>
-        </div>
-        <div className={styles.right}>
-          <IconButton
-            size="m"
-            tone="primary"
-            className={styles.attachButton}
-            icon={
-              <span className={styles.attachIcon} data-open={attachMenuOpen || undefined}>
-                <MdAdd size={18} />
-              </span>
-            }
-            tooltip={attachMenuOpen ? t('close') : t('uploadFile')}
-            aria-expanded={attachMenuOpen}
+        <DraftAttachments items={attachments} onRetry={retryFile} onRemove={removeFile} />
+        <div className={styles.textareaWrapper}>
+          <textarea
+            ref={textareaRef}
+            className={clsx(styles.textarea, recording && isMobile && styles.textareaHidden)}
+            placeholder={t('chatInputPlaceholderChat')}
+            aria-label={t('chatInputPlaceholderChat')}
+            rows={2}
+            // 移动端不自动聚焦，避免一打开就弹出键盘
+            autoFocus={!isMobile}
             disabled={importingHistory}
-            onClick={() => {
-              if (ensureApiKey()) {
-                setAttachMenuOpen((value) => !value)
-              }
-            }}
-          />
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            hidden
-            accept={ACCEPT}
-            onChange={(event) => {
-              acceptFiles(Array.from(event.target.files ?? []))
-              event.target.value = ''
-            }}
-          />
-          <input
-            ref={cameraInputRef}
-            type="file"
-            hidden
-            accept="image/*"
-            capture="environment"
-            onChange={(event) => {
-              acceptFiles(Array.from(event.target.files ?? []))
-              event.target.value = ''
-            }}
-          />
-          <input
-            ref={photoInputRef}
-            type="file"
-            multiple
-            hidden
-            accept="image/*"
-            onChange={(event) => {
-              acceptFiles(Array.from(event.target.files ?? []))
-              event.target.value = ''
-            }}
-          />
-          {hasDraft ? null : (
-          <VoiceButton
-            status={voice.status}
-            disabled={!voice.available}
-            seconds={voice.seconds}
-            onClick={() => {
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onMouseDown={(event) => {
+              // 首次点击时手动聚焦，避免 Safari 把整个页面滚到输入框位置。
               if (
-                voice.status !== 'idle' ||
-                (!useChatStore.getState().importingHistory && ensureApiKey())
+                isMobile &&
+                event.button === 0 &&
+                document.activeElement !== event.currentTarget
               ) {
-                void voice.toggle()
+                event.preventDefault()
+                event.currentTarget.focus({ preventScroll: true })
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                send()
+              }
+            }}
+            onPaste={(event) => {
+              const files = Array.from(event.clipboardData.files)
+              if (files.length > 0) {
+                event.preventDefault()
+                acceptFiles(files)
               }
             }}
           />
-          )}
-          {showStop ? (
-            <button
-              type="button"
-              className={styles.sendButton}
-              aria-label={
-                recording ? t('voiceInputStop') : t('chatInputStopButtonTooltip')
+          {recording && isMobile ? <Spectrum getAnalyser={voice.getAnalyser} /> : null}
+          <div className={styles.mirror} aria-hidden>
+            {`${text}\n`}
+          </div>
+        </div>
+        <div className={styles.functionRow}>
+          {/* 深度思考 / 智能搜索开关，tooltip 在按钮上方 */}
+          <div className={styles.toggles}>
+            <Tooltip content={t('deactivatedThinkTooltip')}>
+              <button
+                type="button"
+                className={clsx(styles.toggle, thinking && styles.selected)}
+                aria-label={t('thinkingSwitch')}
+                aria-pressed={thinking}
+                onClick={() => setThinking(!thinking)}
+              >
+                <IconThinkOutline14 />
+                <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
+              </button>
+            </Tooltip>
+            <Tooltip content={t('deactivatedSearchTooltip')}>
+              <button
+                type="button"
+                className={clsx(styles.toggle, search && styles.selected)}
+                aria-label={t('search')}
+                aria-pressed={search}
+                onClick={() => setSearch(!search)}
+              >
+                <IconGlobeLanguageOutline14 />
+                <span className={styles.toggleLabel}>{t('search')}</span>
+              </button>
+            </Tooltip>
+          </div>
+          <div className={styles.right}>
+            <IconButton
+              size="m"
+              tone="primary"
+              className={styles.attachButton}
+              icon={
+                <span className={styles.attachIcon} data-open={attachMenuOpen || undefined}>
+                  <MdAdd size={18} />
+                </span>
               }
+              tooltip={attachMenuOpen ? t('close') : t('uploadFile')}
+              aria-expanded={attachMenuOpen}
+              disabled={importingHistory}
               onClick={() => {
-                if (recording) {
-                  void voice.toggle()
-                } else if (streaming && sessionId) {
-                  stopReadAloud()
-                  stopReply(sessionId)
+                if (ensureApiKey()) {
+                  setAttachMenuOpen((value) => !value)
                 }
               }}
-            >
-              <MdStop size={16} />
-            </button>
-          ) : canSend && hasDraft ? (
-            <button
-              type="button"
-              className={styles.sendButton}
-              aria-label={t('send')}
-              onClick={send}
-            >
-              <MdArrowUpward size={18} />
-            </button>
-          ) : null}
+            />
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              hidden
+              accept={ACCEPT}
+              onChange={acceptSelectedFiles}
+            />
+            <input
+              ref={cameraInputRef}
+              type="file"
+              hidden
+              accept="image/*"
+              capture="environment"
+              onChange={acceptSelectedFiles}
+            />
+            <input
+              ref={photoInputRef}
+              type="file"
+              multiple
+              hidden
+              accept="image/*"
+              onChange={acceptSelectedFiles}
+            />
+            {showVoice ? (
+              <VoiceButton
+                status={voice.status}
+                disabled={!voice.available}
+                seconds={voice.seconds}
+                onClick={() => {
+                  if (
+                    voice.status !== 'idle' ||
+                    (!useChatStore.getState().importingHistory && ensureApiKey())
+                  ) {
+                    void voice.toggle()
+                  }
+                }}
+              />
+            ) : streaming && sessionId !== null ? (
+              <button
+                type="button"
+                className={styles.sendButton}
+                aria-label={t('chatInputStopButtonTooltip')}
+                onClick={() => {
+                  stopReadAloud()
+                  stopReply(sessionId)
+                }}
+              >
+                <MdStop size={16} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={styles.sendButton}
+                aria-label={t('send')}
+                disabled={!canSend}
+                onClick={send}
+              >
+                <MdArrowUpward size={18} />
+              </button>
+            )}
+          </div>
+        </div>
+        {dragging ? <DragMask /> : null}
+      </div>
+      <div
+        className={styles.attachTray}
+        data-open={attachMenuOpen || undefined}
+        aria-hidden={!attachMenuOpen}
+      >
+        <div className={styles.attachTrayInner}>
+          <button
+            type="button"
+            className={styles.attachAction}
+            onClick={() => {
+              setAttachMenuOpen(false)
+              if (ensureApiKey()) {
+                cameraInputRef.current?.click()
+              }
+            }}
+          >
+            <MdPhotoCamera size={22} />
+            <span>{t('attachCamera')}</span>
+          </button>
+          <button
+            type="button"
+            className={styles.attachAction}
+            onClick={() => {
+              setAttachMenuOpen(false)
+              if (ensureApiKey()) {
+                photoInputRef.current?.click()
+              }
+            }}
+          >
+            <MdImage size={22} />
+            <span>{t('attachAlbum')}</span>
+          </button>
+          <button
+            type="button"
+            className={styles.attachAction}
+            onClick={() => {
+              setAttachMenuOpen(false)
+              if (ensureApiKey()) {
+                fileInputRef.current?.click()
+              }
+            }}
+          >
+            <MdAttachFile size={22} />
+            <span>{t('attachFile')}</span>
+          </button>
         </div>
       </div>
-      {dragging ? <DragMask /> : null}
-    </div>
-    <div
-      className={styles.attachTray}
-      data-open={attachMenuOpen || undefined}
-      aria-hidden={!attachMenuOpen}
-    >
-      <div className={styles.attachTrayInner}>
-        <button
-          type="button"
-          className={styles.attachAction}
-          onClick={() => {
-            setAttachMenuOpen(false)
-            if (ensureApiKey()) { cameraInputRef.current?.click() }
-          }}
-        >
-          <MdPhotoCamera size={22} />
-          <span>{t('attachCamera')}</span>
-        </button>
-        <button
-          type="button"
-          className={styles.attachAction}
-          onClick={() => {
-            setAttachMenuOpen(false)
-            if (ensureApiKey()) { photoInputRef.current?.click() }
-          }}
-        >
-          <MdImage size={22} />
-          <span>{t('attachAlbum')}</span>
-        </button>
-        <button
-          type="button"
-          className={styles.attachAction}
-          onClick={() => {
-            setAttachMenuOpen(false)
-            if (ensureApiKey()) { fileInputRef.current?.click() }
-          }}
-        >
-          <MdAttachFile size={22} />
-          <span>{t('attachFile')}</span>
-        </button>
-      </div>
-    </div>
     </div>
   )
 }

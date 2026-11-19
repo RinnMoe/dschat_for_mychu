@@ -32,19 +32,14 @@ export const SessionView = ({
           </div>
         </div>
       )}
-      <MessageList
-        session={session}
-        streaming={streaming}
-        footer={
-          <div className={styles.inputContainer}>
-            <ChatInput sessionId={session.id} />
-            <div className={styles.footerMeta}>
-              <div className={styles.caveat}>{t('contentCaveat')}</div>
-              <SessionStats session={session} />
-            </div>
-          </div>
-        }
-      />
+      <MessageList session={session} streaming={streaming} />
+      <div className={styles.inputContainer}>
+        <ChatInput sessionId={session.id} />
+        <div className={styles.footerMeta}>
+          <div className={styles.caveat}>{t('contentCaveat')}</div>
+          <SessionStats session={session} />
+        </div>
+      </div>
     </div>
   )
 }
