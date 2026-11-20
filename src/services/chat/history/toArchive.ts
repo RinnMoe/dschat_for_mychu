@@ -1,4 +1,5 @@
 import type { ServerToolUseBlock } from '../../api/types.js'
+import { serializeNativeActivity, splitReplyText } from '../../intelligentUi/replyParts.js'
 import { getVisibleMessages, normalizeSession } from '../branches.js'
 import { describeReply } from '../describe.js'
 import type { AssistantMessage, Message, ReplyBlock, Session, UserMessage } from '../types.js'
@@ -133,13 +134,19 @@ const assistantFragments = (message: AssistantMessage): Fragment[] => {
   const fragments: Fragment[] = []
   let response: { type: 'RESPONSE' | 'TEMPLATE_RESPONSE'; content: string } | undefined
   for (const block of blocks) {
-    if (block.type === 'text') {
-      const type = block.isTemplate ? 'TEMPLATE_RESPONSE' : 'RESPONSE'
+    const content =
+      block.type === 'text'
+        ? block.text
+        : block.type === 'tool_result' && block.presentation
+          ? serializeNativeActivity(block.presentation)
+          : undefined
+    if (content !== undefined) {
+      const type = block.type === 'text' && block.isTemplate ? 'TEMPLATE_RESPONSE' : 'RESPONSE'
       if (!response || response.type !== type) {
         response = { type, content: '' }
         fragments.push(response)
       }
-      response.content += usedWeb ? block.text.replace(/\[citation:\d+\]/g, '') : block.text
+      response.content += content
       continue
     }
     const converted: Fragment[] =
@@ -163,6 +170,22 @@ const assistantFragments = (message: AssistantMessage): Fragment[] => {
     if (converted.length > 0) {
       fragments.push(...converted)
       response = undefined
+    }
+  }
+  if (usedWeb) {
+    for (const fragment of fragments) {
+      if (
+        (fragment.type === 'RESPONSE' || fragment.type === 'TEMPLATE_RESPONSE') &&
+        fragment.content.includes('[citation:')
+      ) {
+        const { content } = fragment
+        fragment.content = splitReplyText(content, false)
+          .map((span) => {
+            const part = content.slice(span.start, span.end)
+            return span.type === 'markdown' ? part.replace(/\[citation:\d+\]/g, '') : part
+          })
+          .join('')
+      }
     }
   }
   // 错误、拒绝提示作为模板保存，导入后仍不进上下文。

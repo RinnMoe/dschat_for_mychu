@@ -7,6 +7,7 @@ import type {
   WebSearchResult,
   WebSearchToolResultBlock,
 } from '../api/types.js'
+import { splitReplyText, type Activity } from '../intelligentUi/replyParts.js'
 import type { AssistantMessage, ThinkingPart } from './types.js'
 
 /**
@@ -64,15 +65,21 @@ export type ReadLinkStep = { type: 'read_link'; links: PageItem[] }
 
 export type ThinkingStep = { type: 'thinking'; key: string; blocks: ThinkingPart[] }
 
+type ReplyPart =
+  | { type: 'markdown'; key: string; markdown: string }
+  | { type: 'activity'; key: string; activity: Activity }
+
+export type ReplyContent = { parts: ReplyPart[]; text: string; summaries: string[] }
+
 /** 工具调用前输出的说明文字 */
-export type PreambleStep = { type: 'text'; key: string; markdown: string }
+export type PreambleStep = { type: 'text'; key: string; content: ReplyContent }
 
 export type Step = SearchStep | OpenStep | FindStep | ReadLinkStep | ThinkingStep | PreambleStep
 
 export type ReplyView = {
   steps: Step[]
   /** 最后一个思考或工具块之后的正文；markdown 里在引用处插入了 [citation:N] */
-  answer: { markdown: string; text: string } | null
+  answer: ReplyContent | null
   /** 正文引用可指向的全部来源，按编号排列 */
   sources: Source[]
   /** 搜索到的网页（去重），用于底部汇总与搜索结果列表 */
@@ -156,13 +163,14 @@ class SourceRegistry {
  * 引用之后的空白（含换行）仍留在被引用的块里，所以 [citation:N] 插在块尾空白之前。
  */
 const joinTextBlocks = (
-  blocks: { text: string; citations?: TextCitation[] }[],
-  registry: SourceRegistry
-) => {
-  let markdown = ''
+  blocks: { index: number; text: string; citations?: TextCitation[] }[],
+  registry: SourceRegistry,
+  streaming = false,
+  completed = false
+): ReplyContent => {
+  const citations: { offset: number; markup: string }[] = []
   let text = ''
   for (const block of blocks) {
-    text += block.text
     const indexes = new Set<number>()
     for (const citation of block.citations ?? []) {
       const source = registry.add(citation.url, citation.title, null)
@@ -170,14 +178,50 @@ const joinTextBlocks = (
         indexes.add(source.index)
       }
     }
-    const body = indexes.size > 0 ? block.text.trimEnd() : block.text
-    markdown += body
-    for (const index of indexes) {
-      markdown += `[citation:${index}]`
+    if (indexes.size > 0) {
+      citations.push({
+        offset: text.length + block.text.trimEnd().length,
+        markup: [...indexes].map((index) => '[citation:' + index + ']').join(''),
+      })
     }
-    markdown += block.text.slice(body.length)
+    text += block.text
   }
-  return { markdown, text }
+
+  const parts: ReplyPart[] = []
+  const readable: string[] = []
+  const summaries: string[] = []
+  const spans = splitReplyText(text, streaming, completed)
+  let citationIndex = 0
+  for (const span of spans) {
+    const key = blocks[0].index + '-' + span.start
+    if (span.type === 'activity') {
+      parts.push({ type: 'activity', key, activity: span.activity })
+      if (span.activity.summary) {
+        readable.push(span.activity.summary)
+        summaries.push(span.activity.summary)
+      }
+      continue
+    }
+
+    const plain = text.slice(span.start, span.end)
+    let markdown = ''
+    let cursor = span.start
+    while (citationIndex < citations.length && citations[citationIndex].offset <= span.end) {
+      const { offset, markup } = citations[citationIndex++]
+      if (offset >= span.start) {
+        markdown += text.slice(cursor, offset) + markup
+        cursor = offset
+      }
+    }
+    markdown += text.slice(cursor, span.end)
+    if (markdown.trim()) {
+      parts.push({ type: 'markdown', key, markdown })
+    }
+    if (plain.trim()) {
+      readable.push(spans.length === 1 ? plain : plain.trim())
+    }
+  }
+  return { parts, text: readable.join('\n\n'), summaries }
 }
 
 export const buildReplyView = (reply: AssistantMessage, streaming: boolean): ReplyView => {
@@ -194,6 +238,14 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
   const mergedSearch = new Map<ServerToolKind, SearchStep>()
   let mergedThinking: ThinkingStep | null = null
   let pendingText: { index: number; text: string; citations?: TextCitation[] }[] = []
+  const answerGroups: ReplyContent[] = []
+  let sawClientResult = false
+  const flushAnswerText = (ongoing = false, completed = false) => {
+    if (pendingText.length > 0) {
+      answerGroups.push(joinTextBlocks(pendingText, registry, ongoing, completed))
+      pendingText = []
+    }
+  }
 
   // 来源编号按搜索结果、打开的网页在回复中出现的顺序，与正文引用无关
   for (const block of reply.blocks) {
@@ -220,12 +272,12 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
   }
 
   const flushPreamble = () => {
-    if (pendingText.length === 0) {
+    if (sawClientResult || pendingText.length === 0) {
       return
     }
-    const { markdown } = joinTextBlocks(pendingText, registry)
-    if (markdown.trim()) {
-      steps.push({ type: 'text', key: `text-${pendingText[0].index}`, markdown })
+    const content = joinTextBlocks(pendingText, registry)
+    if (content.parts.length > 0) {
+      steps.push({ type: 'text', key: 'text-' + pendingText[0].index, content })
     }
     pendingText = []
   }
@@ -240,6 +292,19 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
     }
     if (block.type === 'text') {
       pendingText.push({ index, text: block.text, citations: block.citations })
+      return
+    }
+    if (block.type === 'tool_result') {
+      flushAnswerText()
+      sawClientResult = true
+      const activity = block.presentation
+      if (activity) {
+        answerGroups.push({
+          parts: [{ type: 'activity', key: 'tool-' + block.tool_use_id, activity }],
+          text: activity.summary,
+          summaries: [activity.summary],
+        })
+      }
       return
     }
     if (block.type === 'thinking') {
@@ -345,10 +410,19 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
     }
   })
 
-  const answer = pendingText.length > 0 ? joinTextBlocks(pendingText, registry) : null
+  const completed = reply.status === 'done' && reply.stopReason !== 'max_tokens'
+  flushAnswerText(streaming, completed)
+  const answer: ReplyContent = {
+    parts: answerGroups.flatMap((group) => group.parts),
+    text: answerGroups
+      .map((group) => group.text)
+      .filter(Boolean)
+      .join('\n\n'),
+    summaries: answerGroups.flatMap((group) => group.summaries),
+  }
   return {
     steps,
-    answer: answer && answer.text ? answer : null,
+    answer: answer.parts.length > 0 ? answer : null,
     sources: registry.list,
     searchResults,
   }

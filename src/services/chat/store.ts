@@ -4,6 +4,13 @@ import { ApiError, streamMessage } from '../api/client.js'
 import type { ChatModel, CreateMessageRequest } from '../api/types.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
 import { cancelUpload, describeUploadError, uploadAttachment, useUploads } from '../attachments.js'
+import { followupTextSchema } from '../intelligentUi/nativeSchema.js'
+import {
+  availablePresentationTools,
+  MAX_PRESENTATION_ROUNDS,
+  resolvePresentationTools,
+} from '../intelligentUi/presentationTools.js'
+import { INTELLIGENT_UI_PROMPT, LEGACY_UI_PROMPT } from '../intelligentUi/prompt.js'
 import { useSettings } from '../settings.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
@@ -16,15 +23,18 @@ import {
 } from './drafts.js'
 import { createLatestReminder } from './latestReminder.js'
 import {
+  addRequestUsage,
   applyEvent,
   canContinueReply,
   getContextRounds,
   settleReply,
   toRequestMessages,
+  toToolContinuationMessages,
 } from './reply.js'
 import {
   toSessionSummary,
   type AssistantMessage,
+  type ClientToolUsePart,
   type FileAttachment,
   type Message,
   type Session,
@@ -34,8 +44,9 @@ import {
 
 /** deepseek-flash 同时支持深度思考与图片输入 */
 const MODEL: ChatModel = 'deepseek-flash'
-/** 所有生成请求统一携带的助手身份说明 */
-const SYSTEM_PROMPT = '该助手为DeepSeek，由深度求索公司创造。'
+/** 所有生成请求统一携带的助手身份与界面协议 */
+const ASSISTANT_IDENTITY = '该助手为DeepSeek，由深度求索公司创造。'
+const SYSTEM_PROMPT = [ASSISTANT_IDENTITY, INTELLIGENT_UI_PROMPT].join('\n\n')
 /** 保留最近打开的详情；当前会话、生成中及尚未成功保存的会话不淘汰。 */
 const SESSION_CACHE_LIMIT = 5
 /** 安全审核固定开启，所有请求都走扩展模式 */
@@ -551,10 +562,23 @@ export const sendMessage = (targetSessionId: string | null) => {
     return false
   }
   const prepared = prepareDraftMessage(getDraft(targetSessionId), useUploads.getState().tasks)
-  if (!prepared) {
+  return prepared ? submitQuestion(targetSessionId, prepared) : false
+}
+
+export const sendWidgetFollowup = (sessionId: string, sourceId: string, text: string) => {
+  const parsed = followupTextSchema.safeParse(text)
+  return parsed.success && submitQuestion(sessionId, { text: parsed.data, files: [] }, sourceId)
+}
+
+function submitQuestion(
+  targetSessionId: string | null,
+  { text, files }: NonNullable<ReturnType<typeof prepareDraftMessage>>,
+  sourceId?: string
+) {
+  const { importingHistory, ready, activeId } = get()
+  if (importingHistory || !ready || (sourceId !== undefined && activeId !== targetSessionId)) {
     return false
   }
-  const { text, files } = prepared
   const now = Date.now()
   let sessionId = targetSessionId
   if (
@@ -585,6 +609,18 @@ export const sendMessage = (targetSessionId: string | null) => {
     return false
   }
   const history = getVisibleMessages(current)
+  if (
+    sourceId !== undefined &&
+    !history.some(
+      (message) =>
+        message.id === sourceId &&
+        message.role === 'assistant' &&
+        (message.status === 'done' || message.status === 'stopped' || message.status === 'error') &&
+        message.stopReason !== 'refusal'
+    )
+  ) {
+    return false
+  }
   const question: UserMessage = {
     id: createId(),
     role: 'user',
@@ -611,7 +647,9 @@ export const sendMessage = (targetSessionId: string | null) => {
     ])
   }
   persist(sessionId)
-  clearSentDraft(targetSessionId)
+  if (sourceId === undefined) {
+    clearSentDraft(targetSessionId)
+  }
   void streamReply(sessionId, reply, { history, question })
   return true
 }
@@ -990,50 +1028,131 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         reply = { ...reply, latestReminder }
         updateReply(sessionId, reply)
         persist(sessionId)
-        const messages = toRequestMessages(
-          prepared.history,
-          prepared.question,
-          prepared.prefix,
-          initial.thinking ?? false,
-          latestReminder
-        )
-        const events = streamMessage(
-          useSettings.getState().apiKey ?? '',
-          {
-            model: initial.model ?? MODEL,
-            system: SYSTEM_PROMPT,
-            messages,
-            thinking: { type: initial.thinking ? 'enabled' : 'disabled' },
-            safety_check: SAFETY_CHECK,
-            tools: serverTools(initial.search ?? false),
-            ...(titleRequests.has(controller) ? { title: { enabled: true } } : {}),
-          },
-          controller.signal
-        )
-        const blockIndexes = new Map<number, number>()
-        for await (const event of events) {
-          receivedContent ||= event.type === 'content_block_start'
-          if (event.type === 'content_block_start' && reply.firstTokenAt === undefined) {
-            reply = { ...reply, firstTokenAt: Date.now() }
+        const prefix = prepared.prefix
+        const toolPrefix = prefix?.blocks.some((block) => block.type === 'tool_result')
+          ? prefix
+          : undefined
+        let messages = toolPrefix
+          ? toToolContinuationMessages(
+              prepared.history,
+              prepared.question,
+              toolPrefix,
+              latestReminder
+            )
+          : toRequestMessages(
+              prepared.history,
+              prepared.question,
+              prefix,
+              initial.thinking ?? false,
+              latestReminder
+            )
+        const system =
+          prefix && !toolPrefix
+            ? [ASSISTANT_IDENTITY, LEGACY_UI_PROMPT].join('\n\n')
+            : SYSTEM_PROMPT
+        const webTools = serverTools(initial.search ?? false)
+        let clientTools = prepared.prefix ? [] : availablePresentationTools(reply.blocks)
+        let toolRounds = 0
+        let steps = initial.modelSteps ?? (prepared.prefix ? 1 : 0)
+        let totalUsage = prepared.prefix ? (initial.totalUsage ?? initial.usage) : undefined
+
+        for (;;) {
+          controller.signal.throwIfAborted()
+          const from = reply.blocks.length
+          const previousUsage = reply.usage
+          reply = {
+            ...reply,
+            usage: undefined,
+            stopReason: undefined,
+            stopDetails: undefined,
+            modelSteps: ++steps,
           }
+          const events = streamMessage(
+            useSettings.getState().apiKey ?? '',
+            {
+              model: initial.model ?? MODEL,
+              system,
+              messages,
+              thinking: { type: initial.thinking ? 'enabled' : 'disabled' },
+              safety_check: SAFETY_CHECK,
+              tools: [...webTools, ...clientTools],
+              ...(clientTools.length ? { tool_choice: { type: 'auto' } } : {}),
+              ...(titleRequests.has(controller) ? { title: { enabled: true } } : {}),
+            },
+            controller.signal
+          )
+          const blockIndexes = new Map<number, number>()
+          try {
+            for await (const event of events) {
+              receivedContent ||= event.type === 'content_block_start'
+              if (event.type === 'content_block_start' && reply.firstTokenAt === undefined) {
+                reply = { ...reply, firstTokenAt: Date.now() }
+              }
+              if (
+                event.type === 'message_delta' &&
+                (event.delta.stop_reason === 'end_turn' ||
+                  event.delta.stop_reason === 'max_tokens') &&
+                event.delta.title?.trim() &&
+                titleRequests.has(controller) &&
+                !controller.signal.aborted &&
+                !get().importingHistory
+              ) {
+                const title = event.delta.title.trim()
+                updateSession(sessionId, (session) =>
+                  session.title ? session : { ...session, title }
+                )
+                titleRequests.delete(controller)
+              }
+              const next = applyEvent(reply, event, Date.now(), blockIndexes)
+              reply = { ...next, totalUsage: addRequestUsage(totalUsage, next.usage) }
+              if (document.visibilityState === 'hidden') {
+                flush()
+              } else {
+                frame ||= requestAnimationFrame(flush)
+              }
+            }
+          } catch (error) {
+            if (!(error instanceof ApiError && error.kind === 'interrupted' && reply.stopReason)) {
+              reply = { ...reply, usage: reply.usage ?? previousUsage }
+              throw error
+            }
+          }
+          controller.signal.throwIfAborted()
+          totalUsage = addRequestUsage(totalUsage, reply.usage)
+          reply = { ...reply, totalUsage, usage: reply.usage ?? previousUsage }
+          if (reply.stopReason !== 'tool_use') {
+            break
+          }
+
+          const earlier = reply.blocks.slice(0, from)
+          const calls = reply.blocks
+            .slice(from)
+            .filter((block): block is ClientToolUsePart => block.type === 'tool_use')
+          const knownIds = new Set(
+            earlier.flatMap((block) => (block.type === 'tool_use' ? [block.id] : []))
+          )
+          const ids = calls.map(({ id }) => id)
           if (
-            event.type === 'message_delta' &&
-            (event.delta.stop_reason === 'end_turn' || event.delta.stop_reason === 'max_tokens') &&
-            event.delta.title?.trim() &&
-            titleRequests.has(controller) &&
-            !controller.signal.aborted &&
-            !get().importingHistory
+            clientTools.length === 0 ||
+            ids.length === 0 ||
+            new Set(ids).size !== ids.length ||
+            ids.some((id) => !id || knownIds.has(id))
           ) {
-            const title = event.delta.title.trim()
-            updateSession(sessionId, (session) => (session.title ? session : { ...session, title }))
-            titleRequests.delete(controller)
+            throw new ApiError('protocol', '')
           }
-          reply = applyEvent(reply, event, Date.now(), blockIndexes)
-          if (document.visibilityState === 'hidden') {
-            flush()
-          } else {
-            frame ||= requestAnimationFrame(flush)
-          }
+
+          const results = resolvePresentationTools(calls, clientTools, earlier)
+          reply = { ...reply, blocks: [...reply.blocks, ...results] }
+          flush()
+          toolRounds += 1
+          clientTools =
+            toolRounds < MAX_PRESENTATION_ROUNDS ? availablePresentationTools(reply.blocks) : []
+          messages = toToolContinuationMessages(
+            prepared.history,
+            prepared.question,
+            reply,
+            latestReminder
+          )
         }
         reply = settleReply(reply, 'done', Date.now())
         break

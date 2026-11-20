@@ -41,15 +41,18 @@ export const computeConversationStats = (session: Session): ConversationStats =>
       rounds += 1
       continue
     }
-    steps += 1
-    const usage = message.usage
+    steps += message.modelSteps ?? 1
+    const usage = message.totalUsage ?? message.usage
     if (usage) {
       inputTokens += usage.input_tokens
       outputTokens += usage.output_tokens
       cacheReadTokens += usage.cache_read_input_tokens
       cacheCreationTokens += usage.cache_creation_input_tokens
+    }
+    if (message.usage) {
+      const latest = message.usage
       lastInputTokens =
-        usage.input_tokens + usage.cache_read_input_tokens + usage.cache_creation_input_tokens
+        latest.input_tokens + latest.cache_read_input_tokens + latest.cache_creation_input_tokens
     }
     if (message.startedAt !== undefined && message.endedAt !== undefined) {
       modelMs += Math.max(0, message.endedAt - message.startedAt)

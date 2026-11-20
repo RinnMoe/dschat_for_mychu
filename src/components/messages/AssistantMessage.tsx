@@ -1,10 +1,10 @@
 import { useTranslate } from '../../i18n/index.js'
 import clsx from 'clsx'
-import { memo } from 'react'
+import { memo, useCallback } from 'react'
 import { IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
 import { describeReply } from '../../services/chat/describe.js'
 import { canContinueReply } from '../../services/chat/reply.js'
-import { continueReply, regenerateReply } from '../../services/chat/store.js'
+import { continueReply, regenerateReply, sendWidgetFollowup } from '../../services/chat/store.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import type { AssistantMessage as AssistantMessageType } from '../../services/chat/types.js'
 import { openApiSettings } from '../settings/settingsDialogState.js'
@@ -16,6 +16,7 @@ import { toggleSearchPanel, useSearchPanel } from '../search/searchPanelState.js
 import { ReadAloudButton } from './ReadAloudButton.js'
 import { CopyButton } from './CopyButton.js'
 import { ReplyArea } from './ReplyArea.js'
+import { ReplyContent } from './ReplyContent.js'
 import { useReplyView } from './useReplyView.js'
 import {
   BranchSwitcher,
@@ -46,11 +47,23 @@ export const AssistantMessage = memo(function AssistantMessage({
   const t = useTranslate()
   const view = useReplyView(message, streaming)
   const panelEntry = useSearchPanel((state) => state.entry)
+  const submitFollowup = useCallback(
+    (text: string) => sendWidgetFollowup(sessionId, message.id, text),
+    [sessionId, message.id]
+  )
+  const onFollowup = busy || streaming ? undefined : submitFollowup
   const notice = streaming ? null : describeReply(message)
   // 安全拒绝：已下发的思考与正文按协议丢弃，只显示模板答复。
   const refused = message.stopReason === 'refusal'
   const answer = refused ? null : view.answer
-  const responseText = [answer?.text, notice?.presentation === 'response' ? notice.text : null]
+  const earlySummaries = refused
+    ? []
+    : view.steps.flatMap((step) => (step.type === 'text' ? step.content.summaries : []))
+  const responseText = [
+    ...earlySummaries,
+    answer?.text,
+    notice?.presentation === 'response' ? notice.text : null,
+  ]
     .filter(Boolean)
     .join('\n\n')
   const copyText = responseText || notice?.text
@@ -64,16 +77,17 @@ export const AssistantMessage = memo(function AssistantMessage({
           view={view}
           streaming={streaming}
           hasResponse={!!responseText}
+          onFollowup={onFollowup}
         />
       )}
       {answer ? (
-        <Markdown
+        <ReplyContent
           className="ds-assistant-message-main-content"
-          content={answer.markdown}
-          loading={streaming}
+          content={answer}
+          streaming={streaming}
           cacheKey={message.id}
-          disableLink={false}
           sources={view.sources}
+          onFollowup={onFollowup}
         />
       ) : null}
       {waiting ? (
