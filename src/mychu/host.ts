@@ -15,6 +15,7 @@ export type HostConfig = {
   platform?: 'android' | 'other'
   theme?: 'light' | 'dark'
   themeCss?: string
+  themeSeed?: string
 }
 
 export const hostConfig = (): HostConfig => {

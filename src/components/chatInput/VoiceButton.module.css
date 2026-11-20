@@ -32,7 +32,6 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   cursor: pointer;
   outline: none;
-  -webkit-tap-highlight-color: transparent;
   transition: background-color var(--ds-transition-duration) var(--ds-ease-in-out);
 
   &:active:not(.recording):not(.disabled) {
@@ -100,7 +99,7 @@
 .glyph {
   position: relative;
   display: flex;
-  color: var(--dsw-static-neutral-bluish-00);
+  color: var(--dsw-alias-label-primary-foreground);
   animation: fadeIn 0.1s ease-out 0.26s both;
 }
 

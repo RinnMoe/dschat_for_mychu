@@ -156,7 +156,7 @@
 /* 不可重试时删除按钮常显，提示需要先删除 */
 .invalidRemove {
   opacity: 1;
-  color: var(--dsw-alias-label-primary-foreground);
+  color: var(--dsw-alias-label-on-error);
   background-color: var(--dsw-alias-state-error-primary);
 }
 
@@ -286,12 +286,17 @@
   }
 
   &.selected {
-    background-color: var(--dsw-alias-button-ghost-active-fill);
-    color: var(--dsw-alias-brand-text);
-    border-color: var(--dsw-alias-button-ghost-active-border);
+    background-color: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
+    border-color: var(--md-sys-color-primary);
 
-    &:hover {
-      background-color: var(--dsw-alias-button-ghost-active-hover);
+    &:hover:not(:disabled) {
+      background-color: var(--md-sys-color-primary-container);
+      background-color: color-mix(in srgb, currentColor 8%, var(--md-sys-color-primary-container));
+    }
+
+    &:active:not(:disabled) {
+      background-color: color-mix(in srgb, currentColor 10%, var(--md-sys-color-primary-container));
     }
   }
 }
@@ -311,7 +316,6 @@
   background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-primary);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  -webkit-tap-highlight-color: transparent;
   transition:
     background-color 0.18s ease,
     border-color 0.18s ease;
@@ -419,7 +423,7 @@
   border: none;
   border-radius: 50%;
   background: var(--dsw-alias-button-primary-fill);
-  color: var(--dsw-static-neutral-bluish-00);
+  color: var(--dsw-alias-label-primary-foreground);
   cursor: pointer;
   transition: background 0.2s ease;
 

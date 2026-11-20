@@ -68,12 +68,12 @@
   font-weight: 400;
 
   &:hover:not(:disabled) {
-    background-color: var(--dsw-alias-interactive-bg-hover);
+    background-color: var(--button-outlined-hover, var(--dsw-alias-interactive-bg-hover));
   }
 }
 
 .danger {
-  color: var(--dsw-static-neutral-bluish-00);
+  color: var(--dsw-alias-label-on-error);
   background-color: var(--dsw-alias-state-error-primary);
 
   &:hover:not(:disabled) {

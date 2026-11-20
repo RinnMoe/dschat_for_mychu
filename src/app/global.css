@@ -22,17 +22,12 @@ body {
   color: var(--dsw-alias-label-primary);
   background-color: var(--dsw-alias-bg-base);
   -webkit-text-size-adjust: none;
-  -webkit-tap-highlight-color: transparent;
   font-feature-settings: 'kern';
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 
   --scroll-color: rgba(0, 0, 0, 0.08);
   --scroll-color-hover: rgba(0, 0, 0, 0.15);
-}
-
-body.dark {
-  color-scheme: dark;
 }
 
 body[data-ds-dark-theme] {

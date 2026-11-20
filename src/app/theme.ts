@@ -1,10 +1,12 @@
 import { useSyncExternalStore } from 'react'
 import { useSettings, type ThemePreference } from '../services/settings.js'
 import { hostConfig } from '../mychu/host.js'
+import { applyMaterialTheme } from './materialTheme.js'
 
 export type Theme = 'light' | 'dark'
 
 const query = window.matchMedia('(prefers-color-scheme: dark)')
+let fixedTheme: Theme | undefined
 
 const subscribeOsTheme = (listener: () => void) => {
   query.addEventListener('change', listener)
@@ -20,7 +22,7 @@ const resolveTheme = (preference: ThemePreference, osTheme: Theme): Theme =>
 export const useTheme = (): Theme => {
   const preference = useSettings((state) => state.themePreference)
   const osTheme = useSyncExternalStore(subscribeOsTheme, getOsTheme)
-  return resolveTheme(preference, osTheme)
+  return fixedTheme ?? resolveTheme(preference, osTheme)
 }
 
 const syncPageBackground = () => {
@@ -30,18 +32,18 @@ const syncPageBackground = () => {
 }
 
 /** 同步页面主题、根画布背景和支持 theme-color 的浏览器栏。 */
-const applyTheme = (theme: Theme) => {
+const applyTheme = (theme: Theme, colors?: Record<string, string>) => {
   const body = document.body
   // 主题切换帧禁用过渡，使页面颜色同步更新
   body.classList.add('change-theme')
-  body.classList.toggle('dark', theme === 'dark')
-  body.classList.toggle('light', theme === 'light')
   if (theme === 'dark') {
     body.setAttribute('data-ds-dark-theme', 'dark')
   } else {
     body.removeAttribute('data-ds-dark-theme')
   }
   document.documentElement.style.colorScheme = theme
+  const hostStyle = document.getElementById(HOST_THEME_STYLE_ID) as HTMLStyleElement | null
+  applyMaterialTheme(theme, hostStyle?.sheet, hostConfig().themeSeed, colors)
   // 首次背景色同步在样式表加载完成后执行，适配 WebKit 的 defer 脚本执行顺序。
   if (document.readyState === 'complete') {
     syncPageBackground()
@@ -79,7 +81,12 @@ const syncTheme = () => {
 }
 
 /** 首屏渲染前同步应用一次，之后随主题设置与系统深浅色变化更新 */
-export const setupTheme = () => {
+export const setupTheme = (snapshot?: { theme: Theme; colors?: Record<string, string> }) => {
+  if (snapshot) {
+    fixedTheme = snapshot.theme
+    applyTheme(snapshot.theme, snapshot.colors)
+    return
+  }
   applyHostTheme()
   syncTheme()
   if (document.readyState !== 'complete') {

@@ -1,4 +1,4 @@
-body.dark .md-code-block {
+body[data-ds-dark-theme] .md-code-block {
   .token.comment,
   .token.prolog,
   .token.doctype,
@@ -236,7 +236,7 @@ body.dark .md-code-block {
   }
 }
 
-body.light .md-code-block {
+body:not([data-ds-dark-theme]) .md-code-block {
   .token.comment,
   .token.prolog,
   .token.cdata {
