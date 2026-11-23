@@ -3,13 +3,10 @@ import type {
   FileBlockParam,
   MessageParam,
   MessageStreamEvent,
-  MessageUsage,
   OutputBlockStart,
   TextBlockParam,
   ToolResultBlockParam,
 } from '../api/types.js'
-import { serializeNativeActivity } from '../intelligentUi/replyParts.js'
-import { MAX_WIDGET_SIZE } from '../intelligentUi/schema.js'
 import type {
   AssistantMessage,
   FileAttachment,
@@ -56,7 +53,9 @@ const toReplyBlock = (block: OutputBlockStart, now: number): ReplyBlock | null =
         id: block.id,
         name: block.name,
         input:
-          block.input !== null && typeof block.input === 'object' && !Array.isArray(block.input)
+          block.input !== null &&
+          typeof block.input === 'object' &&
+          !Array.isArray(block.input)
             ? (block.input as Record<string, unknown>)
             : {},
       }
@@ -98,7 +97,8 @@ export const applyEvent = (
       blockIndexes.delete(event.index)
       const block = toReplyBlock(event.content_block, now)
       if (!block) {
-        return next
+        // 客户端工具内容不保存；未完成的工具往返也不能作为续写前缀。
+        return event.content_block.type === 'tool_use' ? { ...next, prefix: false } : next
       }
       blockIndexes.set(event.index, next.blocks.length)
       return { ...next, blocks: [...next.blocks, block] }
@@ -122,16 +122,8 @@ export const applyEvent = (
         if (block.type === 'text' && delta.type === 'citations_delta') {
           return { ...block, citations: [...(block.citations ?? []), delta.citation] }
         }
-        if (
-          block.type === 'tool_use' &&
-          delta.type === 'input_json_delta' &&
-          block.partialJson !== null
-        ) {
-          const partialJson = (block.partialJson ?? '') + delta.partial_json
-          return {
-            ...block,
-            partialJson: partialJson.length <= MAX_WIDGET_SIZE ? partialJson : null,
-          }
+        if (block.type === 'tool_use' && delta.type === 'input_json_delta') {
+          return { ...block, partialJson: (block.partialJson ?? '') + delta.partial_json }
         }
         return block
       })
@@ -143,31 +135,23 @@ export const applyEvent = (
       }
       blockIndexes.delete(event.index)
       return updateBlock(next, index, (block) => {
-        if (
-          block.type === 'thinking' &&
-          block.startedAt !== undefined &&
-          block.endedAt === undefined
-        ) {
+        if (block.type === 'thinking' && block.startedAt !== undefined && block.endedAt === undefined) {
           return { ...block, endedAt: now }
         }
-        if (block.type === 'tool_use') {
-          const { partialJson, ...call } = block
-          if (partialJson !== null) {
-            try {
-              const parsed: unknown = partialJson ? JSON.parse(partialJson) : block.input
-              if (
-                parsed !== null &&
-                typeof parsed === 'object' &&
-                !Array.isArray(parsed) &&
-                JSON.stringify(parsed).length <= MAX_WIDGET_SIZE
-              ) {
-                return { ...call, input: parsed as Record<string, unknown>, inputComplete: true }
-              }
-            } catch {
-              // Preserve the ID for a validation receipt without forwarding malformed JSON.
+        if (block.type === 'tool_use' && block.partialJson !== undefined) {
+          try {
+            const parsed: unknown = JSON.parse(block.partialJson || '{}')
+            return {
+              ...block,
+              input:
+                parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+                  ? (parsed as Record<string, unknown>)
+                  : {},
+              partialJson: undefined,
             }
+          } catch {
+            return { ...block, partialJson: undefined }
           }
-          return { ...call, input: {}, inputComplete: false }
         }
         return block
       })
@@ -193,51 +177,28 @@ export const settleReply = (
   status: Extract<ReplyStatus, 'done' | 'stopped' | 'error'>,
   now: number,
   error?: AssistantMessage['error']
-): AssistantMessage => {
-  const settledTools = new Set(
-    reply.blocks.flatMap((block) => (block.type === 'tool_result' ? [block.tool_use_id] : []))
-  )
-  return {
-    ...reply,
-    status,
-    error,
-    endedAt: now,
-    blocks: reply.blocks.flatMap((block): ReplyBlock[] => {
-      if (
-        reply.stopReason === 'refusal' &&
-        (block.type === 'thinking' ||
-          block.type === 'text' ||
-          block.type === 'tool_use' ||
-          block.type === 'tool_result')
-      ) {
-        return []
-      }
-      if (block.type === 'tool_use' && !settledTools.has(block.id)) {
-        return []
-      }
-      return block.type === 'thinking' &&
-        block.startedAt !== undefined &&
-        block.endedAt === undefined
-        ? [{ ...block, endedAt: now }]
-        : [block]
-    }),
-  }
-}
+): AssistantMessage => ({
+  ...reply,
+  status,
+  error,
+  endedAt: now,
+  blocks: reply.blocks.flatMap((block): ReplyBlock[] => {
+    if (reply.stopReason === 'refusal' && (block.type === 'thinking' || block.type === 'text')) {
+      return []
+    }
+    return block.type === 'thinking' && block.startedAt !== undefined && block.endedAt === undefined
+      ? [{ ...block, endedAt: now }]
+      : [block]
+  }),
+})
 
 /** 回复里所有文本块拼起来，用于复制与判断是否有回答 */
 export const getReplyText = (reply: AssistantMessage) =>
-  reply.blocks
-    .map((block) => {
-      if (block.type === 'text') {
-        return block.text
-      }
-      return block.type === 'tool_result' ? (block.presentation?.summary ?? '') : ''
-    })
-    .join('')
+  reply.blocks.map((block) => (block.type === 'text' ? block.text : '')).join('')
 
 /**
  * 只有正常达到输出上限或被停止的回复可续写，报错回复不能续写。
- * 已完成的客户端工具与回执成对续传，未完成的调用已在收尾时移除。末条限制由调用方判断。
+ * 末条限制由调用方判断，拒绝和客户端工具调用不能续写。
  * 本轮含服务端工具调用或结果（含 READ_LINK 和孤立结果块）的回复不能续写。
  * 服务端模板提示不能作为续写前缀。
  */
@@ -245,18 +206,22 @@ export const canContinueReply = (reply: AssistantMessage): boolean => {
   if (
     !reply.prefix ||
     reply.stopReason === 'refusal' ||
+    reply.stopReason === 'tool_use' ||
     reply.blocks.some(
       (block) =>
         block.type === 'server_tool_use' ||
         block.type === 'web_search_tool_result' ||
         block.type === 'web_fetch_tool_result' ||
+        block.type === 'tool_use' ||
+        block.type === 'tool_result' ||
         (block.type === 'text' && block.isTemplate)
     )
   ) {
     return false
   }
   return (
-    reply.status === 'stopped' || (reply.status === 'done' && reply.stopReason === 'max_tokens')
+    reply.status === 'stopped' ||
+    (reply.status === 'done' && reply.stopReason === 'max_tokens')
   )
 }
 
@@ -314,20 +279,14 @@ const toAssistantParam = (
     if (prefix && block.type === 'thinking' && !block.thinking.trim()) {
       continue
     }
-    const value =
-      block.type === 'text'
-        ? block.text
-        : block.type === 'tool_result' && block.presentation
-          ? serializeNativeActivity(block.presentation)
-          : undefined
-    if (value !== undefined) {
+    if (block.type === 'text') {
       if (text) {
-        text.text += value
+        text.text += block.text
       } else {
         const previous = content.at(-1)
         text = {
           type: 'text',
-          text: `${previous?.type === 'text' ? '\n\n' : ''}${value}`,
+          text: `${previous?.type === 'text' ? '\n\n' : ''}${block.text}`,
         }
         content.push(text)
       }
@@ -364,7 +323,10 @@ const toAssistantParam = (
  * 必须成组交替；tool_result 永远位于该 user 消息的内容前部。
  * 普通回复仍走 toAssistantParam，避免改变既有思考/阅读链接行为。
  */
-const toToolParams = (blocks: ReplyBlock[]): MessageParam[] => {
+const toToolParams = (
+  blocks: ReplyBlock[],
+  keepThinking: boolean
+): MessageParam[] => {
   const params: MessageParam[] = []
   let content: AssistantBlockParam[] = []
   let text: TextBlockParam | null = null
@@ -392,7 +354,6 @@ const toToolParams = (blocks: ReplyBlock[]): MessageParam[] => {
         type: 'tool_result',
         tool_use_id: block.tool_use_id,
         content: block.content,
-        ...(block.status === 'error' ? { is_error: true } : {}),
       })
       continue
     }
@@ -414,7 +375,7 @@ const toToolParams = (blocks: ReplyBlock[]): MessageParam[] => {
     }
     text = null
     if (block.type === 'thinking') {
-      if (block.thinking.trim() || block.signature) {
+      if (keepThinking && block.thinking.trim()) {
         content.push({
           type: 'thinking',
           thinking: block.thinking,
@@ -428,11 +389,10 @@ const toToolParams = (blocks: ReplyBlock[]): MessageParam[] => {
         name: block.name,
         input: block.input,
       })
-    } else if (
-      block.type === 'server_tool_use' ||
-      block.type === 'web_search_tool_result' ||
-      block.type === 'web_fetch_tool_result'
-    ) {
+    } else if (block.type === 'server_tool_use' && block.kind === 'read_link') {
+      const { type, id, name, input, kind } = block
+      content.push({ type, id, name, input, kind })
+    } else if (block.type === 'web_fetch_tool_result' && block.kind === 'read_link') {
       content.push(block)
     }
   }
@@ -440,6 +400,9 @@ const toToolParams = (blocks: ReplyBlock[]): MessageParam[] => {
   flushResults()
   return params
 }
+
+const hasClientToolBlocks = (blocks: ReplyBlock[]): boolean =>
+  blocks.some((block) => block.type === 'tool_use' || block.type === 'tool_result')
 
 /** 历史中会进入请求上下文的轮次：提问后紧跟可用回答的才保留 */
 export const getContextRounds = (history: Message[]): [UserMessage, AssistantMessage][] => {
@@ -481,7 +444,11 @@ export const toRequestMessages = (
     }
     appendReminder(reply.latestReminder)
     messages.push(toUserParam(user))
-    messages.push(toAssistantParam(reply))
+    if (hasClientToolBlocks(reply.blocks)) {
+      messages.push(...toToolParams(reply.blocks, false))
+    } else {
+      messages.push(toAssistantParam(reply))
+    }
   }
   appendReminder(latestReminder)
   messages.push(toUserParam(question))
@@ -512,24 +479,8 @@ export const toToolContinuationMessages = (
   latestReminder?: string
 ): MessageParam[] => {
   const messages = toRequestMessages(history, question, undefined, false, latestReminder)
-  messages.push(...toToolParams(reply.blocks))
+  messages.push(...toToolParams(reply.blocks, true))
   return messages
-}
-
-export function addRequestUsage(
-  total?: MessageUsage,
-  latest?: MessageUsage
-): MessageUsage | undefined {
-  if (!total || !latest) {
-    return total ?? latest
-  }
-  return {
-    input_tokens: total.input_tokens + latest.input_tokens,
-    cache_creation_input_tokens:
-      total.cache_creation_input_tokens + latest.cache_creation_input_tokens,
-    cache_read_input_tokens: total.cache_read_input_tokens + latest.cache_read_input_tokens,
-    output_tokens: total.output_tokens + latest.output_tokens,
-  }
 }
 
 /** 思考用时（秒），至少 1 秒 */

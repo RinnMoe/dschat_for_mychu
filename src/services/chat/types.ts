@@ -1,6 +1,5 @@
 import type { TranslationMessage } from '../../i18n/index.js'
 import type { ApiErrorKind } from '../api/client.js'
-import type { NativeActivity } from '../intelligentUi/replyParts.js'
 import type {
   ChatModel,
   MessageUsage,
@@ -70,8 +69,7 @@ export type ClientToolUsePart = {
   name: string
   input: Record<string, unknown>
   /** 流式参数暂存；仅在接收中短暂存在，正常落盘前应清空。 */
-  partialJson?: string | null
-  inputComplete?: boolean
+  partialJson?: string
 }
 
 /** 客户端工具结果；status 用于 UI 与恢复，content 是回传给模型的 JSON 文本。 */
@@ -80,7 +78,6 @@ export type ClientToolResultPart = {
   tool_use_id: string
   content: string
   status: 'ok' | 'denied' | 'timeout' | 'stale' | 'error'
-  presentation?: NativeActivity
 }
 
 /** 服务端工具调用与结果块按协议原样保存；历史请求只回传 read_link 调用与结果 */
@@ -107,8 +104,6 @@ export type AssistantMessage = MessageBranch & {
   thinking?: boolean
   /** 请求时是否声明 deepseek_web_search；关闭时仍声明 deepseek_read_url */
   search?: boolean
-  /** 本轮请求的交互式回答开关；旧消息缺少此字段。 */
-  interactiveRepliesEnabled?: boolean
   /** 本轮请求的系统信息快照；各回答版本独立保存，续写沿用。历史消息中缺省的快照保持为空。 */
   latestReminder?: string
   /** 是否允许作为续写前缀；仍需满足回复状态与内容限制。 */
@@ -118,11 +113,8 @@ export type AssistantMessage = MessageBranch & {
   blocks: ReplyBlock[]
   stopReason?: StopReason
   stopDetails?: StopDetails
-  /** 最近一次请求的用量，用于当前上下文占用。 */
+  /** 最近一次请求的用量，续写后更新 */
   usage?: MessageUsage
-  /** 同一条回复内连续请求的累计用量；单次请求直接读取 usage。 */
-  totalUsage?: MessageUsage
-  modelSteps?: number
   /** 本轮请求开始、首个内容块到达和结束时间，用于会话统计。 */
   startedAt?: number
   firstTokenAt?: number

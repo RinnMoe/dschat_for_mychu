@@ -214,9 +214,6 @@ const message: Read<ChatMessage> = (value) => {
     )(item.status),
     thinking_enabled: boolean(item.thinking_enabled),
     search_enabled: boolean(item.search_enabled),
-    ...(typeof item.interactive_replies_enabled === 'boolean'
-      ? { interactive_replies_enabled: item.interactive_replies_enabled }
-      : {}),
     accumulated_token_usage: count(item.accumulated_token_usage),
     inserted_at: time(item.inserted_at),
     fragments: list(fragment)(item.fragments).filter((item): item is Fragment => item !== null),

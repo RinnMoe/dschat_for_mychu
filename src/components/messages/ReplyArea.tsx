@@ -28,12 +28,10 @@ import {
   type Source,
   type Step,
 } from '../../services/chat/view.js'
-import type { SubmitFollowup } from '../intelligentUi/Followup.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { Markdown } from '../markdown/Markdown.js'
 import { SiteThumbnails } from '../search/SiteLogo.js'
 import { toggleSearchPanel, useSearchPanel } from '../search/searchPanelState.js'
-import { ReplyContent } from './ReplyContent.js'
 import styles from './ReplyArea.module.css'
 import './thinking.markdown.css'
 
@@ -60,13 +58,11 @@ export const ReplyArea = memo(function ReplyArea({
   view,
   streaming,
   hasResponse,
-  onFollowup,
 }: {
   message: AssistantMessage
   view: ReplyView
   streaming: boolean
   hasResponse: boolean
-  onFollowup?: SubmitFollowup
 }) {
   useTranslate()
   const [open, setOpen] = useState(true)
@@ -100,7 +96,6 @@ export const ReplyArea = memo(function ReplyArea({
               sources={view.sources}
               streaming={streaming}
               isLast={index === view.steps.length - 1}
-              onFollowup={onFollowup}
             />
           ))}
         </div>
@@ -120,14 +115,12 @@ const StepItem = ({
   sources,
   streaming,
   isLast,
-  onFollowup,
 }: {
   step: Step
   message: AssistantMessage
   sources: Source[]
   streaming: boolean
   isLast: boolean
-  onFollowup?: SubmitFollowup
 }) => {
   switch (step.type) {
     case 'thinking': {
@@ -148,12 +141,12 @@ const StepItem = ({
     case 'text':
       return (
         <ContentItem isLast={isLast} active={false}>
-          <ReplyContent
-            content={step.content}
-            streaming={streaming && isLast}
-            cacheKey={message.id + '-' + step.key}
+          <Markdown
+            content={step.markdown}
+            loading={streaming && isLast}
+            cacheKey={`${message.id}-${step.key}`}
+            disableLink={false}
             sources={sources}
-            onFollowup={onFollowup}
           />
         </ContentItem>
       )

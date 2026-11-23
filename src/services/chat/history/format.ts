@@ -57,8 +57,6 @@ export type ChatMessage = {
   status: ChatMessageStatus
   thinking_enabled: boolean
   search_enabled: boolean
-  /** MyCHU 扩展；缺少时沿用历史消息的渲染方式。 */
-  interactive_replies_enabled?: boolean
   /** 沿分支累计的上下文 token */
   accumulated_token_usage: number
   inserted_at: Iso8601Utc

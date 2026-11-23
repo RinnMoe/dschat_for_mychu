@@ -41,9 +41,6 @@ if (-not $env:__API_ORIGIN__) {
 pnpm exec rspack build -c rspack.config.ts
 if ($LASTEXITCODE -ne 0) { throw 'rspack build failed.' }
 
-node tool/build-intelligent-ui-portable.mjs
-if ($LASTEXITCODE -ne 0) { throw 'portable Intelligent UI build failed.' }
-
 node tool/build-info.mjs
 if ($LASTEXITCODE -ne 0) { throw 'build-info generation failed.' }
 

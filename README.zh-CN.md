@@ -25,13 +25,7 @@ pnpm dev
 pnpm build
 ```
 
-产物位于 `dist/`，可部署到静态服务器，也可直接打开 `dist/index.html`。直接打开时，浏览器和 API 服务需允许 `file://` 页面的存储与跨域请求。生成的互动工具使用本地 iframe 和 Worker，运行环境不支持时会展示文字摘要。
-
-Intelligent UI 可在同一条回复中流式组合 Markdown、表格、图表、表单、地图、三维场景和媒体。控件可以在本地联动，用户可复制数据、发起追问或将界面保存为独立 HTML。导出的 HTML 包含本地运行时和当前配色；在线地图与媒体仍由相应来源提供。表单和图表使用宿主传入的 Material 3 色板，缺少的色阶由主色派生。
-
-构建后运行 `node tool/intelligent-ui-replay.mjs`，打开 [MyCHU 回放页面](http://127.0.0.1:8093/preview)，输入任意消息触发指定场景。用 `case=all` 在同一条回复中检查全部控件，也可用 `case=meter`、`case=visit` 或 `case=views` 单独检查数据联动、表单或地图与三维，用 `width=365`、`theme=dark` 和 `text=large` 验证移动端布局。回放使用本地测试数据。
-
-使用 `case=tools` 回放分步生成和错误参数修正，使用 `case=tools-resume` 回放截断后的继续生成。
+产物位于 `dist/`，可部署到静态服务器，也可直接打开 `dist/index.html`。直接打开时，浏览器和 API 服务需允许 `file://` 页面的存储与跨域请求。
 
 ## 功能
 

@@ -197,7 +197,6 @@ export type CreateMessageRequest = {
   messages: MessageParam[]
   thinking: { type: 'enabled' | 'disabled' }
   tools: (ClientTool | DeepseekWebSearchTool | DeepseekReadUrlTool)[]
-  tool_choice?: { type: 'auto' }
   safety_check: { level: 'high' }
   title?: { enabled: boolean }
 }
