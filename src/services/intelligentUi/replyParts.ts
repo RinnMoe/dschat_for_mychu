@@ -170,8 +170,12 @@ function bareBlockEnd(text: string, start: number): number {
 export function splitReplyText(
   text: string,
   streaming: boolean,
-  completed = !streaming
+  completed = !streaming,
+  interactiveRepliesEnabled = true
 ): ReplySpan[] {
+  if (!interactiveRepliesEnabled) {
+    return [{ type: 'markdown', start: 0, end: text.length }]
+  }
   const tail = streaming ? text.slice(text.lastIndexOf('\n') + 1) : ''
   const partialLanguage = /^ {0,3}(?:\x60{3,}|~{3,})(mych[\w-]*)$/.exec(tail)?.[1]
   const pendingFence = partialLanguage !== undefined && language.startsWith(partialLanguage)

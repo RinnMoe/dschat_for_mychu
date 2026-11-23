@@ -165,6 +165,7 @@ class SourceRegistry {
 const joinTextBlocks = (
   blocks: { index: number; text: string; citations?: TextCitation[] }[],
   registry: SourceRegistry,
+  interactiveRepliesEnabled: boolean,
   streaming = false,
   completed = false
 ): ReplyContent => {
@@ -190,7 +191,7 @@ const joinTextBlocks = (
   const parts: ReplyPart[] = []
   const readable: string[] = []
   const summaries: string[] = []
-  const spans = splitReplyText(text, streaming, completed)
+  const spans = splitReplyText(text, streaming, completed, interactiveRepliesEnabled)
   let citationIndex = 0
   for (const span of spans) {
     const key = blocks[0].index + '-' + span.start
@@ -225,6 +226,7 @@ const joinTextBlocks = (
 }
 
 export const buildReplyView = (reply: AssistantMessage, streaming: boolean): ReplyView => {
+  const interactiveRepliesEnabled = reply.interactiveRepliesEnabled !== false
   const results = new Map<string, WebSearchToolResultBlock | WebFetchToolResultBlock>()
   for (const block of reply.blocks) {
     if (block.type === 'web_search_tool_result' || block.type === 'web_fetch_tool_result') {
@@ -242,7 +244,9 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
   let sawClientResult = false
   const flushAnswerText = (ongoing = false, completed = false) => {
     if (pendingText.length > 0) {
-      answerGroups.push(joinTextBlocks(pendingText, registry, ongoing, completed))
+      answerGroups.push(
+        joinTextBlocks(pendingText, registry, interactiveRepliesEnabled, ongoing, completed)
+      )
       pendingText = []
     }
   }
@@ -275,7 +279,7 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
     if (sawClientResult || pendingText.length === 0) {
       return
     }
-    const content = joinTextBlocks(pendingText, registry)
+    const content = joinTextBlocks(pendingText, registry, interactiveRepliesEnabled)
     if (content.parts.length > 0) {
       steps.push({ type: 'text', key: 'text-' + pendingText[0].index, content })
     }
@@ -297,7 +301,7 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
     if (block.type === 'tool_result') {
       flushAnswerText()
       sawClientResult = true
-      const activity = block.presentation
+      const activity = interactiveRepliesEnabled ? block.presentation : undefined
       if (activity) {
         answerGroups.push({
           parts: [{ type: 'activity', key: 'tool-' + block.tool_use_id, activity }],

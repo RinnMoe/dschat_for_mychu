@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { isEmbedded } from '../../mychu/host.js'
 import { createId } from '../../utils/id.js'
 import { ApiError, streamMessage } from '../api/client.js'
 import type { ChatModel, CreateMessageRequest } from '../api/types.js'
@@ -11,7 +12,7 @@ import {
   resolvePresentationTools,
 } from '../intelligentUi/presentationTools.js'
 import { INTELLIGENT_UI_PROMPT, LEGACY_UI_PROMPT } from '../intelligentUi/prompt.js'
-import { useSettings } from '../settings.js'
+import { areInteractiveRepliesEnabled, useSettings } from '../settings.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
@@ -44,9 +45,11 @@ import {
 
 /** deepseek-flash 同时支持深度思考与图片输入 */
 const MODEL: ChatModel = 'deepseek-flash'
-/** 所有生成请求统一携带的助手身份与界面协议 */
-const ASSISTANT_IDENTITY = '该助手为DeepSeek，由深度求索公司创造。'
-const SYSTEM_PROMPT = [ASSISTANT_IDENTITY, INTELLIGENT_UI_PROMPT].join('\n\n')
+const ASSISTANT_IDENTITY = '你是 Yui，ProjectYui 的对话助手，由 DeepSeek 模型提供回答。'
+const MYCHU_SYSTEM_PROMPT = [
+  '你是软件 MyCHU 中的助手 Yui，底层为 DeepSeek 模型。你的对话对象是长安大学的学生，称呼用户为“同学”。用户通过 MyCHU 的「问 Yui」功能与你对话。你可以回答用户日常问题、讲解知识习题或安排日程。',
+  '当对话涉及长安大学的政策、通知和办事流程时，必须确保有真实来源。结合用户提供的材料和搜索结果，核对学期、校区、适用对象及通知日期。来源有出入时，指出哪一项信息需要核实。涉及「今天」「下周」等相对时间，且结论会影响安排或截止判断时，写出具体日期。当对话涉及 MyCHU 软件的操作或相关数据读取时，请回答“该功能还在开发中，敬请期待”。',
+].join('\n\n')
 /** 保留最近打开的详情；当前会话、生成中及尚未成功保存的会话不淘汰。 */
 const SESSION_CACHE_LIMIT = 5
 /** 安全审核固定开启，所有请求都走扩展模式 */
@@ -275,6 +278,7 @@ const createReply = (): AssistantMessage => {
     model: MODEL,
     thinking,
     search,
+    interactiveRepliesEnabled: areInteractiveRepliesEnabled(),
     prefix: true,
     status: 'pending',
     blocks: [],
@@ -1028,10 +1032,12 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         reply = { ...reply, latestReminder }
         updateReply(sessionId, reply)
         persist(sessionId)
-        const prefix = prepared.prefix
-        const toolPrefix = prefix?.blocks.some((block) => block.type === 'tool_result')
-          ? prefix
-          : undefined
+        const { prefix } = prepared
+        const interactiveRepliesEnabled = initial.interactiveRepliesEnabled !== false
+        const toolPrefix =
+          interactiveRepliesEnabled && prefix?.blocks.some((block) => block.type === 'tool_result')
+            ? prefix
+            : undefined
         let messages = toolPrefix
           ? toToolContinuationMessages(
               prepared.history,
@@ -1046,12 +1052,14 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
               initial.thinking ?? false,
               latestReminder
             )
-        const system =
-          prefix && !toolPrefix
-            ? [ASSISTANT_IDENTITY, LEGACY_UI_PROMPT].join('\n\n')
-            : SYSTEM_PROMPT
+        let system = isEmbedded() ? MYCHU_SYSTEM_PROMPT : ASSISTANT_IDENTITY
+        if (interactiveRepliesEnabled) {
+          const interfacePrompt = prefix && !toolPrefix ? LEGACY_UI_PROMPT : INTELLIGENT_UI_PROMPT
+          system += '\n\n' + interfacePrompt
+        }
         const webTools = serverTools(initial.search ?? false)
-        let clientTools = prepared.prefix ? [] : availablePresentationTools(reply.blocks)
+        let clientTools =
+          interactiveRepliesEnabled && !prefix ? availablePresentationTools(reply.blocks) : []
         let toolRounds = 0
         let steps = initial.modelSteps ?? (prepared.prefix ? 1 : 0)
         let totalUsage = prepared.prefix ? (initial.totalUsage ?? initial.usage) : undefined

@@ -11,6 +11,7 @@ export type HostConfig = {
   bridgeMode?: HostBridgeMode
   bridgeProtocol?: number
   apiKey?: string | null
+  interactiveRepliesEnabled?: boolean
   showBack?: boolean
   platform?: 'android' | 'other'
   theme?: 'light' | 'dark'

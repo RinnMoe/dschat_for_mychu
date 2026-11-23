@@ -34,7 +34,7 @@ import styles from './Sider.module.css'
 export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const t = useTranslate()
   const myChuLayout = usesMyChuLayout()
-  const appName = myChuLayout ? t('aiAssistantName') : t('appName')
+  const appName = t('aiAssistantName')
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
   const [now, setNow] = useState(Date.now)

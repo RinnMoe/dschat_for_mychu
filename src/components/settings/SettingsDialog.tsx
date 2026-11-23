@@ -20,6 +20,7 @@ import { useChatStore } from '../../services/chat/store.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
 import {
   isChineseBrowser,
+  setInteractiveRepliesEnabled,
   setLocale,
   setLocation,
   setThemePreference,
@@ -40,7 +41,7 @@ import { closeSettings, useSettingsDialog, type SettingsSection } from './settin
 import styles from './Settings.module.css'
 
 /**
- * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置）与「数据管理」（API Key、导入、导出、删除）。
+ * 设置弹窗分为「通用设置」与「数据管理」。
  * 桌面端为居中弹窗、左侧导航；移动端为底部弹层、导航横排在内容上方
  */
 export const SettingsDialog = () => {
@@ -124,6 +125,7 @@ const SettingsContent = () => {
               <ThemeSetting />
               <LocaleSetting />
               <TtsVoiceSetting />
+              <InteractiveRepliesSetting />
               <LocationSetting />
             </>
           ) : (
@@ -336,6 +338,23 @@ const TtsVoiceSetting = () => {
         />
       }
     />
+  )
+}
+
+const InteractiveRepliesSetting = () => {
+  const t = useTranslate()
+  const enabled = useSettings((state) => state.interactiveRepliesEnabled)
+  return (
+    <label className={clsx(styles.cell, styles.row)}>
+      <span className={styles.text}>{t('settingsInteractiveReplies')}</span>
+      <input
+        type="checkbox"
+        role="switch"
+        className={styles.interactiveRepliesSwitch}
+        checked={enabled}
+        onChange={(event) => setInteractiveRepliesEnabled(event.currentTarget.checked)}
+      />
+    </label>
   )
 }
 

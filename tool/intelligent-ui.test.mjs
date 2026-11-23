@@ -41,6 +41,26 @@ const script = record({ type: 'jsFunctions', value: 'function update() {}' })
 const activity = (text, streaming = false) =>
   splitReplyText(text, streaming).find((part) => part.type === 'activity')?.activity
 
+test('keeps an interactive fence as Markdown when the reply was created with the setting off', () => {
+  const text = opening + start('native') + table + closing
+  const reply = {
+    id: 'a',
+    role: 'assistant',
+    status: 'done',
+    createdAt: 2,
+    interactiveRepliesEnabled: false,
+    blocks: [{ type: 'text', text }],
+  }
+  const { parts } = buildReplyView(reply, false).answer
+  assert.equal(parts.length, 1)
+  assert.equal(parts[0].type, 'markdown')
+  assert.equal(parts[0].markdown, text)
+  assert.equal(
+    buildReplyView({ ...reply, interactiveRepliesEnabled: undefined }, false).answer.parts[0].type,
+    'activity'
+  )
+})
+
 test('interleaves prose, a completed widget and follow-up prose', () => {
   const text = '开场。\n\n' + opening + start('native') + table + closing + '\n下一段。'
   const spans = splitReplyText(text, true)

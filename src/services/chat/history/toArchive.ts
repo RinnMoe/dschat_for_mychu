@@ -179,7 +179,12 @@ const assistantFragments = (message: AssistantMessage): Fragment[] => {
         fragment.content.includes('[citation:')
       ) {
         const { content } = fragment
-        fragment.content = splitReplyText(content, false)
+        fragment.content = splitReplyText(
+          content,
+          false,
+          true,
+          message.interactiveRepliesEnabled !== false
+        )
           .map((span) => {
             const part = content.slice(span.start, span.end)
             return span.type === 'markdown' ? part.replace(/\[citation:\d+\]/g, '') : part
@@ -272,6 +277,9 @@ export const toSessionFile = (original: Session, exportImage: ExportImage): Sess
       status: message.role === 'user' ? 'FINISHED' : replyStatus(message),
       thinking_enabled: reply?.thinking ?? false,
       search_enabled: reply?.search ?? false,
+      ...(message.role === 'assistant' && message.interactiveRepliesEnabled !== undefined
+        ? { interactive_replies_enabled: message.interactiveRepliesEnabled }
+        : {}),
       accumulated_token_usage: message.role === 'user' ? 0 : contextTokens(message),
       inserted_at: iso(message.createdAt),
       fragments:

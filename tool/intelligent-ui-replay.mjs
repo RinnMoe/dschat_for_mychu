@@ -517,6 +517,7 @@ const browserScript =
       bridgeMode: 'none',
       theme: mode,
       apiKey: 'replay-only',
+      ...(query.get('interactiveReplies') === 'off' ? {} : { interactiveRepliesEnabled: true }),
       bridgeProtocol: 1,
       themeCss:
         'body,body[data-ds-dark-theme]{--dsw-alias-bg-base:' +
@@ -700,6 +701,14 @@ const browserScript =
       document.documentElement.dataset.replayRequests = String(
         Number(document.documentElement.dataset.replayRequests ?? 0) + 1
       )
+      if (
+        query.get('interactiveReplies') === 'off' &&
+        (payload.system.includes('mychu-ui-v1') ||
+          payload.tool_choice ||
+          payload.tools.some((tool) => !tool.type))
+      ) {
+        return Promise.resolve(new Response('Unexpected presentation protocol', { status: 422 }))
+      }
       if (['tools', 'tools-resume'].includes(query.get('case'))) {
         return playTools(
           payload,
@@ -834,7 +843,7 @@ createServer(async (request, response) => {
     const width = safeSize(url.searchParams.get('width'), 240, 1600, 365)
     const height = safeSize(url.searchParams.get('height'), 420, 1200, 869)
     const query = new URLSearchParams()
-    for (const key of ['theme', 'text', 'history', 'case', 'seed', 'hostSave']) {
+    for (const key of ['theme', 'text', 'history', 'case', 'seed', 'hostSave', 'interactiveReplies']) {
       if (url.searchParams.has(key)) query.set(key, url.searchParams.get(key))
     }
     contentType('text/html')

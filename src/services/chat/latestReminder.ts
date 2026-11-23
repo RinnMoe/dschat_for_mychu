@@ -2,6 +2,7 @@ import { getRegionName, provinces, type UserLocation } from '../location.js'
 import type { Locale } from '../settings.js'
 import { formatDate } from '../../utils/format.js'
 import { translate } from '../../i18n/index.js'
+import { isEmbedded } from '../../mychu/host.js'
 
 const locationName = (location: UserLocation | null, locale: Locale): string => {
   if (!location) {
@@ -23,7 +24,7 @@ export const createLatestReminder = (
   return [
     formatDate(now),
     new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(now),
-    locationName(location, locale),
+    isEmbedded() ? '陕西西安' : locationName(location, locale),
     'Web',
     translate('latestReminderLanguage'),
   ].join(',')
