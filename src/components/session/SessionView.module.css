@@ -8,6 +8,7 @@
 .headerSurface {
   position: relative;
   isolation: isolate;
+  pointer-events: auto;
 
   &::before {
     --bar-mask: linear-gradient(#000 calc(100% - var(--glass-bar-fade, 0px)), transparent);

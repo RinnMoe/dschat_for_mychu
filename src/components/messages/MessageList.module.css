@@ -13,6 +13,7 @@
 
 @media not all and (min-width: 768px) {
   .container {
+    scroll-padding-block-start: var(--message-header-height, 0px);
     scrollbar-gutter: auto;
   }
 }
@@ -22,6 +23,7 @@
   inset-block-start: 0;
   z-index: 2;
   flex: none;
+  pointer-events: none;
 }
 
 .column {

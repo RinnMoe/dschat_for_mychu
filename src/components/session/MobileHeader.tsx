@@ -5,10 +5,10 @@ import { newChat } from '../../services/chat/store.js'
 import { IconButton } from '../base/IconButton.js'
 import { openMobileSider } from '../sider/mobileSiderState.js'
 import { closeHostPage, hasHostBridge } from '../../mychu/bridge.js'
-import { hostConfig } from '../../mychu/host.js'
+import { hostConfig, usesMyChuLayout } from '../../mychu/host.js'
 import styles from './MobileHeader.module.css'
 
-/** 移动端顶栏：返回在左，菜单在右打开侧边栏；会话页显示标题与开启新对话 */
+/** 移动端操作栏：返回居左，新对话和菜单居右。独立网页布局显示会话标题。 */
 export const MobileHeader = ({ title }: { title?: string }) => {
   const t = useTranslate()
   const showBack = hostConfig().embedded === true && hostConfig().showBack === true
@@ -18,13 +18,14 @@ export const MobileHeader = ({ title }: { title?: string }) => {
         <IconButton
           size="xl"
           tone="primary"
+          className={styles.backButton}
           {...glassLensProps}
           icon={<IconArrowLeftOutline20 />}
           aria-label="返回"
           onClick={() => void closeHostPage()}
         />
       ) : null}
-      <div className={styles.title}>{title}</div>
+      {!usesMyChuLayout() && title !== undefined && <div className={styles.title}>{title}</div>}
       {title === undefined ? null : (
         <IconButton
           size="xl"
