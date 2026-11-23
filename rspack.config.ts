@@ -42,6 +42,19 @@ export const createConfig = ({
     clean: true,
   },
   devtool: dev ? 'cheap-module-source-map' : false,
+  optimization: {
+    splitChunks: {
+      cacheGroups: {
+        // Keep the upstream icon catalog lazy without packaging one file per icon.
+        openUiIcons: {
+          test: /[\\/]lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/]/,
+          chunks: 'async',
+          name: 'openui-icons',
+          enforce: true,
+        },
+      },
+    },
+  },
   // 开发模式预编译异步模块，保持首次加载代码高亮和公式时的页面状态
   lazyCompilation: false,
   resolve: {
@@ -84,6 +97,11 @@ export const createConfig = ({
     new rspack.CopyRspackPlugin({
       patterns: [
         { from: path.resolve(root, 'LICENSE'), to: 'LICENSE', toType: 'file' },
+        {
+          from: path.resolve(root, 'node_modules/@openuidev/intelligent-ui-library/LICENSE'),
+          to: 'LICENSE-OpenUI',
+          toType: 'file',
+        },
         {
           from: path.resolve(root, 'src/mychu/clear.html'),
           to: 'clear.html',

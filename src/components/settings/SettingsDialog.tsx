@@ -20,6 +20,7 @@ import { useChatStore } from '../../services/chat/store.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
 import {
   isChineseBrowser,
+  setInteractiveRepliesEnabled,
   setLocale,
   setLocation,
   setThemePreference,
@@ -124,6 +125,7 @@ const SettingsContent = () => {
               <ThemeSetting />
               <LocaleSetting />
               <TtsVoiceSetting />
+              <OpenUiSetting />
               <LocationSetting />
             </>
           ) : (
@@ -154,6 +156,23 @@ const SettingsContent = () => {
       {historyImport.file ? <ImportConfirm historyImport={historyImport} /> : null}
       {historyDelete.opened ? <DeleteAllConfirm historyDelete={historyDelete} /> : null}
     </>
+  )
+}
+
+const OpenUiSetting = () => {
+  const t = useTranslate()
+  const enabled = useSettings((state) => state.interactiveRepliesEnabled)
+  return (
+    <label className={clsx(styles.cell, styles.row)}>
+      <span className={styles.text}>{t('settingsInteractiveReplies')}</span>
+      <input
+        type="checkbox"
+        role="switch"
+        className={styles.openUiSwitch}
+        checked={enabled}
+        onChange={(event) => setInteractiveRepliesEnabled(event.currentTarget.checked)}
+      />
+    </label>
   )
 }
 

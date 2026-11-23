@@ -35,6 +35,19 @@ pnpm build
 - Markdown、代码高亮、KaTeX 公式和 Mermaid 图表。
 - 简体中文与英文、浅色与深色主题、移动端布局、位置设置、历史导入导出。
 
+### 交互式回答（实验性）
+
+网页在「设置 → 通用设置」开启。MyCHU 内嵌时由宿主设置控制，默认关闭。启用后，
+DeepSeek 可在 Markdown 中流式输出 `openui-lang` 区块，模型组合表格、图表、表单、
+绘图及其他控件，使用变量和动作驱动本地交互。追问动作把内容填入输入框供用户确认。
+聊天记录在本机保留控件状态，ZIP 归档保存生成程序，导入时用程序默认值重建。
+
+OpenUI Lang 组件库和运行时来自 [Thesys Open Intelligent UI](https://github.com/thesysdev/open-intelligent-ui/tree/53df45b4231aabab1a0e932733e117937ff2b41c) 使用的 OpenUI 软件包。静态产物随附其 MIT 许可证。
+DeepSeek 仍通过现有 SSE 接口生成正文与界面。
+
+构建后运行 `node tool/openui-replay.mjs`。在 `http://127.0.0.1:8103/?enabled=1`
+可以用本地 SSE 数据检查试算、图表和异常回退，提示词中输入「图表」或「异常」切换回放。
+
 ## 数据
 
 API Key 和设置保存在浏览器 localStorage，会话及附件原件保存在 IndexedDB，本地数据按浏览器用户配置和站点源（origin）隔离。发送对话、上传附件和使用语音功能时，相应内容会提交给配置的 API 服务。

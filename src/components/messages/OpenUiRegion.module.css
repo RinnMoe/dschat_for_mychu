@@ -1,0 +1,19 @@
+.region {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+
+.notice {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-block: 8px;
+}

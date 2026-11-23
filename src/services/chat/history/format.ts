@@ -57,6 +57,7 @@ export type ChatMessage = {
   status: ChatMessageStatus
   thinking_enabled: boolean
   search_enabled: boolean
+  openui_enabled?: true
   /** 沿分支累计的上下文 token */
   accumulated_token_usage: number
   inserted_at: Iso8601Utc

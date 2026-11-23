@@ -14,6 +14,8 @@
   },
   "dependencies": {
     "@material/material-color-utilities": "0.3.0",
+    "@openuidev/intelligent-ui-library": "0.0.3",
+    "@openuidev/react-lang": "1.1.1",
     "@types/katex": "^0.16.5",
     "@types/mdast": "~4.0.3",
     "@types/prismjs": "^1.26.1",
@@ -35,7 +37,8 @@
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "react-icons": "^5.7.0",
-    "zustand": "4.4.7"
+    "zod": "4.6.7",
+    "zustand": "4.5.7"
   },
   "devDependencies": {
     "@rspack/cli": "2.0.2",

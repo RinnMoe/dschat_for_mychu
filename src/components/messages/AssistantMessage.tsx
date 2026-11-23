@@ -7,6 +7,7 @@ import { canContinueReply } from '../../services/chat/reply.js'
 import { continueReply, regenerateReply } from '../../services/chat/store.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import type { AssistantMessage as AssistantMessageType } from '../../services/chat/types.js'
+import { proseFromOpenUiReply } from '../../services/openui/replyParts.js'
 import { openApiSettings } from '../settings/settingsDialogState.js'
 import { IconButton } from '../base/IconButton.js'
 import { Button } from '../base/Button.js'
@@ -17,6 +18,7 @@ import { ReadAloudButton } from './ReadAloudButton.js'
 import { CopyButton } from './CopyButton.js'
 import { ReplyArea } from './ReplyArea.js'
 import { useReplyView } from './useReplyView.js'
+import { OpenUiReplyBody } from './OpenUiReplyBody.js'
 import {
   BranchSwitcher,
   type MessageVersions,
@@ -50,7 +52,8 @@ export const AssistantMessage = memo(function AssistantMessage({
   // 安全拒绝：已下发的思考与正文按协议丢弃，只显示模板答复。
   const refused = message.stopReason === 'refusal'
   const answer = refused ? null : view.answer
-  const responseText = [answer?.text, notice?.presentation === 'response' ? notice.text : null]
+  const prose = answer && message.openUi ? proseFromOpenUiReply(answer.text) : answer?.text
+  const responseText = [prose, notice?.presentation === 'response' ? notice.text : null]
     .filter(Boolean)
     .join('\n\n')
   const copyText = responseText || notice?.text
@@ -66,7 +69,16 @@ export const AssistantMessage = memo(function AssistantMessage({
           hasResponse={!!responseText}
         />
       )}
-      {answer ? (
+      {answer && message.openUi ? (
+        <OpenUiReplyBody
+          sessionId={sessionId}
+          messageId={message.id}
+          markdown={answer.markdown}
+          streaming={streaming}
+          sources={view.sources}
+          savedState={message.openUiState}
+        />
+      ) : answer ? (
         <Markdown
           className="ds-assistant-message-main-content"
           content={answer.markdown}

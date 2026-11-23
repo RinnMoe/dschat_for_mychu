@@ -5,7 +5,7 @@ import { ApiError, streamMessage } from '../api/client.js'
 import type { ChatModel, CreateMessageRequest } from '../api/types.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
 import { cancelUpload, describeUploadError, uploadAttachment, useUploads } from '../attachments.js'
-import { useSettings } from '../settings.js'
+import { areInteractiveRepliesEnabled, useSettings } from '../settings.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
@@ -269,6 +269,7 @@ const createReply = (): AssistantMessage => {
     model: MODEL,
     thinking,
     search,
+    openUi: areInteractiveRepliesEnabled(),
     prefix: true,
     status: 'pending',
     blocks: [],
@@ -619,6 +620,30 @@ export const sendMessage = (targetSessionId: string | null) => {
   clearSentDraft(targetSessionId)
   void streamReply(sessionId, reply, { history, question })
   return true
+}
+
+export const saveOpenUiState = (
+  sessionId: string,
+  messageId: string,
+  offset: number,
+  state: Record<string, unknown>
+) => {
+  if (get().importingHistory || get().activeId !== sessionId || getStreamController(sessionId)) {
+    return
+  }
+  const reply = getSession(sessionId)?.messages.find(({ id }) => id === messageId)
+  if (reply?.role !== 'assistant' || !reply.openUi) {
+    return
+  }
+  const serialized = JSON.stringify(state)
+  if (serialized.length > 16384 || serialized === JSON.stringify(reply.openUiState?.[offset])) {
+    return
+  }
+  updateReply(sessionId, {
+    ...reply,
+    openUiState: { ...reply.openUiState, [offset]: JSON.parse(serialized) },
+  })
+  persist(sessionId)
 }
 
 /** 重新生成当前路径上的回答：在原问题下新增版本，不覆盖旧回答和后续对话。 */
@@ -1002,11 +1027,16 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           initial.thinking ?? false,
           latestReminder
         )
+        const identity = isEmbedded() ? MYCHU_SYSTEM_PROMPT : ASSISTANT_IDENTITY
+        const system = initial.openUi
+          ? identity + '\n\n' + (await import('../openui/library.js')).replyInstructions()
+          : identity
+        controller.signal.throwIfAborted()
         const events = streamMessage(
           useSettings.getState().apiKey ?? '',
           {
             model: initial.model ?? MODEL,
-            system: isEmbedded() ? MYCHU_SYSTEM_PROMPT : ASSISTANT_IDENTITY,
+            system,
             messages,
             thinking: { type: initial.thinking ? 'enabled' : 'disabled' },
             safety_check: SAFETY_CHECK,
