@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { useTheme } from '../../app/theme.js'
 import { useTranslate } from '../../i18n/index.js'
 import {
+  OpenUiDarkMode,
   hasOpenUiPreview,
   openUiIssue,
   replyLibrary,
@@ -40,6 +41,13 @@ const theme: Theme = {
   intelligentRangeTrack: 'var(--md-sys-color-secondary-container)',
   intelligentRangeThumb: primary,
   intelligentChart1: primary,
+}
+
+const darkTheme: Theme = {
+  ...theme,
+  intelligentSurface: 'var(--md-sys-color-surface-container)',
+  intelligentSurfaceStrong: 'var(--md-sys-color-surface-container-high)',
+  intelligentBorder: 'var(--md-sys-color-outline-variant)',
 }
 
 const readLink = (value: unknown) => {
@@ -130,30 +138,32 @@ export function OpenUiRegion({
           }
         }}
       >
-        <ThemeProvider mode={mode} lightTheme={theme} darkTheme={theme}>
-          <Renderer
-            library={replyLibrary}
-            response={program}
-            isStreaming={streaming}
-            initialState={initialState}
-            onStateUpdate={(state) => {
-              if (!streaming && !error) {
-                saveOpenUiState(sessionId, messageId, offset, state)
-              }
-            }}
-            onAction={act}
-            onParseResult={(result) => {
-              const hasPreview = !!result && hasOpenUiPreview(result)
-              if (hasPreview) {
-                observeOpenUiPreview(messageId)
-              }
-              if (!streaming) {
-                const issue = openUiIssue(result)
-                fieldLabels.current = openUiFieldLabels(result?.root ?? null)
-                setError(issue ? (hasPreview && issue !== 'tool' ? 'partial' : 'failed') : null)
-              }
-            }}
-          />
+        <ThemeProvider mode={mode} lightTheme={theme} darkTheme={darkTheme}>
+          <OpenUiDarkMode.Provider value={mode === 'dark'}>
+            <Renderer
+              library={replyLibrary}
+              response={program}
+              isStreaming={streaming}
+              initialState={initialState}
+              onStateUpdate={(state) => {
+                if (!streaming && !error) {
+                  saveOpenUiState(sessionId, messageId, offset, state)
+                }
+              }}
+              onAction={act}
+              onParseResult={(result) => {
+                const hasPreview = !!result && hasOpenUiPreview(result)
+                if (hasPreview) {
+                  observeOpenUiPreview(messageId)
+                }
+                if (!streaming) {
+                  const issue = openUiIssue(result)
+                  fieldLabels.current = openUiFieldLabels(result?.root ?? null)
+                  setError(issue ? (hasPreview && issue !== 'tool' ? 'partial' : 'failed') : null)
+                }
+              }}
+            />
+          </OpenUiDarkMode.Provider>
         </ThemeProvider>
       </div>
       {!streaming && error === 'partial' ? (

@@ -71,6 +71,7 @@ const bootstrap = () => {
     const malformed = question.includes('异常')
     const chart = question.includes('图表')
     const lorentz = question.includes('洛伦兹力')
+    const interference = question.includes('薄膜干涉')
     const simpleAnswer = /谷歌的英文是什[么麼]/.test(question)
       ? ['谷歌的英文是 ', '**Google**。']
       : /一周有[几幾]天/.test(question)
@@ -108,7 +109,20 @@ const bootstrap = () => {
       '同学，先看洛伦兹力的磁场部分。带电粒子在磁场中运动时，磁力为 $\\vec F_B = q\\,\\vec v \\times \\vec B$，大小为 $|q|vB\\sin\\theta$。磁力垂直于速度，只改变运动方向。有电场时，总洛伦兹力还要加上电场力 $q\\vec E$。\n\n'
     const lorentzOutro =
       '\n\n判断方向时，右手四指从 $\\vec v$ 转向 $\\vec B$，拇指指向正电荷的受力方向。换成负电荷，方向反过来。实验取 $|q| = 1\\,\\mu\\mathrm{C}$。试着把夹角从 90° 切到 30°，磁力会减半。角度为 0° 或 180° 时，磁力为零。'
-    const program = chart ? comparison : calculator
+    const interferenceDiagram = [
+      'root = Col([Title("劈尖薄膜干涉"), Card([Title("为什么条纹等间距", "md"), diagram, Text("膜厚随水平距离线性增长。邻近条纹对应相同的膜厚差。")])])',
+      'diagram = Svg([film, substrate, surface, f1, f2, f3, thickness, origin, spacing], "0 0 280 160", "劈尖薄膜和等间距干涉条纹")',
+      'film = Polygon("20,120 242,22 242,120", "#dcebf8", "#abc8e3", 1.5)',
+      'substrate = Polygon("20,120 242,82 242,120", "#efe9df")',
+      'surface = Line(20, 120, 254, 20, "#769dc0", 2)',
+      'f1 = Line(103, 98, 103, 130, "#8257dc", 2)',
+      'f2 = Line(142, 90, 142, 130, "#8257dc", 2)',
+      'f3 = Line(181, 82, 181, 130, "#8257dc", 2)',
+      'thickness = SvgText("膜厚 e 线性增大", 174, 68, 12, "ink", "middle")',
+      'origin = SvgText("棱边 e=0", 20, 140, 12, "#333", "start")',
+      'spacing = SvgText("间距 Δx", 142, 148, 12, "#8257dc", "middle")',
+    ].join('\n')
+    const program = interference ? interferenceDiagram : chart ? comparison : calculator
     document.documentElement.dataset.replayPrompt = interactive ? 'openui' : 'markdown'
     document.documentElement.dataset.replayRequests = String(
       Number(document.documentElement.dataset.replayRequests ?? 0) + 1
@@ -183,7 +197,11 @@ const bootstrap = () => {
         type: 'message_delta',
         delta: {
           stop_reason: 'end_turn',
-          title: lorentz ? '讲解洛伦兹力 · 互动回放' : '工作坊费用回放',
+          title: lorentz
+            ? '讲解洛伦兹力 · 互动回放'
+            : interference
+              ? '薄膜干涉 · 示意图回放'
+              : '工作坊费用回放',
         },
       },
       { type: 'message_stop' },

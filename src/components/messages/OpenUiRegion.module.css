@@ -6,6 +6,14 @@
   overflow-wrap: anywhere;
 }
 
+/* A small outline keeps labels readable across overlapping fills and guide lines. */
+.region :global([data-openui-intelligent-mode='dark'] .openui-intelligent-svg text) {
+  paint-order: stroke fill;
+  stroke: var(--openui-intelligent-canvas);
+  stroke-linejoin: round;
+  stroke-width: 2.5px;
+}
+
 /* OpenUI's filled controls use the ink token even when the base accent is set. */
 .region
   :global(
@@ -47,8 +55,8 @@
 .region
   :global(
     .openui-intelligent-segmented-control-option.openui-intelligent-button.openui-button:active:not(
-      :disabled
-    )
+        :disabled
+      )
   ) {
   background-color: color-mix(
     in srgb,
@@ -113,7 +121,8 @@
   outline: none;
 }
 
-.region :global(.openui-intelligent-slider-range:is(:active, :focus-visible))::-webkit-slider-thumb {
+.region
+  :global(.openui-intelligent-slider-range:is(:active, :focus-visible))::-webkit-slider-thumb {
   box-shadow: inset 0 0 0 2px var(--md-sys-color-on-primary);
 }
 
