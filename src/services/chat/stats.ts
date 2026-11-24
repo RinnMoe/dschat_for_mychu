@@ -1,8 +1,8 @@
 import { getVisibleMessages } from './branches.js'
 import type { Session } from './types.js'
 
-/** DeepSeek flash 的上下文窗口；仅用于进度展示，不作为计费依据。 */
-export const CONTEXT_WINDOW = 128_000
+/** DeepSeek Flash 的上下文窗口，仅用于会话统计。 */
+export const CONTEXT_WINDOW = 1_000_000
 
 export type ConversationStats = {
   rounds: number
