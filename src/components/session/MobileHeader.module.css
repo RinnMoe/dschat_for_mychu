@@ -9,7 +9,7 @@
   padding: 12px 10px 4px;
 }
 
-.header > button {
+.header > :not(.title) {
   pointer-events: auto;
 }
 

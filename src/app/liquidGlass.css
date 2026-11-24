@@ -1,19 +1,111 @@
-.glass-filters {
+/* MyCHU supplies the tint and contrast. The library renders the glass layers and touch feedback. */
+.mychu-glass-lens {
+  --mychu-glass-tint: var(--dsw-alias-bg-base);
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background-color: var(--dsw-alias-bg-layer-3);
+  outline: 1px solid var(--dsw-alias-border-l1);
+  outline-color: color-mix(in srgb, var(--md-sys-color-outline-variant) 52%, transparent);
+  outline-offset: -1px;
+}
+
+.mychu-glass-lens::part(content) {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+}
+
+.mychu-glass-lens::part(rim) {
+  opacity: 0.28;
+}
+
+.mychu-glass-lens::part(highlight) {
+  filter: opacity(0.6);
+}
+
+.mychu-glass-backdrop {
+  --mychu-glass-tint: var(--dsw-specific-input-major);
   position: absolute;
+  z-index: -1;
+  inset: 0;
+  display: block;
+  border-radius: inherit;
   pointer-events: none;
 }
 
-/* Solid Material surfaces remain the fallback for older WebViews and reduced transparency. */
-body[data-mychu-glass] {
-  --glass-bar-fill: var(--dsw-alias-bg-layer-2);
-  --glass-surface-fill: var(--dsw-specific-input-major);
-  --glass-lens-fill: var(--dsw-alias-bg-layer-3);
-  --glass-lens-active: var(--dsw-alias-interactive-bg-active);
-  --glass-rim-light: transparent;
-  --glass-rim-return: transparent;
-  --glass-sheen: transparent;
+.mychu-glass-backdrop::part(rim) {
+  opacity: 0.12;
 }
 
+.mychu-glass-compact {
+  --mychu-glass-tint: var(--dsw-alias-bg-layer-2);
+}
+
+.openui-carousel-button .openui-icon-button:has(> .mychu-glass-backdrop) {
+  position: relative;
+}
+
+@supports (background-color: color-mix(in srgb, white, transparent)) {
+  .mychu-glass-lens {
+    --mychu-glass-tint: color-mix(in srgb, var(--dsw-alias-bg-base) 44%, transparent);
+  }
+
+  .mychu-glass-backdrop {
+    --mychu-glass-tint: color-mix(in srgb, var(--dsw-specific-input-major) 82%, transparent);
+  }
+
+  .mychu-glass-compact {
+    --mychu-glass-tint: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 68%, transparent);
+  }
+
+  body[data-ds-dark-theme] .mychu-glass-lens {
+    --mychu-glass-tint: color-mix(in srgb, var(--dsw-alias-bg-base) 58%, transparent);
+  }
+
+  body[data-ds-dark-theme] .mychu-glass-backdrop:not(.mychu-glass-compact) {
+    --mychu-glass-tint: color-mix(in srgb, var(--dsw-specific-input-major) 90%, transparent);
+  }
+}
+
+/* Use MyCHU's tint in normal contrast. Keep the engine's accessibility tints. */
+@media not (prefers-contrast: more) {
+  @media not (prefers-reduced-transparency: reduce) {
+    :is(.mychu-glass-lens, .mychu-glass-backdrop):is(
+        [data-optics='lens'],
+        [data-optics='frost']
+      )::part(tint) {
+      background-color: var(--mychu-glass-tint) !important;
+    }
+  }
+}
+
+/* Keep each fallback surface visible until the library has drawn its first frame. */
+@media not (forced-colors: active) {
+  @media not (prefers-reduced-transparency: reduce) {
+    .mychu-glass-lens:is([data-optics='lens'], [data-optics='frost']),
+    :has(> .mychu-glass-backdrop:is([data-optics='lens'], [data-optics='frost'])),
+    .openui-carousel-button
+      .openui-icon-button:has(
+        > .mychu-glass-backdrop:is([data-optics='lens'], [data-optics='frost'])
+      ) {
+      background-color: transparent;
+    }
+
+    :has(> .mychu-glass-backdrop) {
+      isolation: isolate;
+    }
+  }
+}
+
+@media (forced-colors: active), (prefers-reduced-transparency: reduce) {
+  .mychu-glass-backdrop,
+  .mychu-glass-lens::part(material) {
+    display: none;
+  }
+}
+
+/* These overlays dim the whole page rather than render a material surface. */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and
   (background-color: color-mix(in srgb, white 50%, transparent)) {
   @media not (prefers-reduced-transparency: reduce) {
@@ -23,139 +115,6 @@ body[data-mychu-glass] {
         --glass-drag-scrim-filter: blur(10px);
         --glass-drag-scrim-fill: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 70%, transparent);
       }
-
-      body[data-mychu-glass] {
-        --glass-bar-fill: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 62%, transparent);
-        --glass-surface-fill: color-mix(in srgb, var(--dsw-specific-input-major) 82%, transparent);
-        --glass-lens-fill: color-mix(in srgb, var(--dsw-alias-bg-base) 36%, transparent);
-        --glass-lens-active: color-mix(in srgb, var(--dsw-alias-bg-layer-3) 46%, transparent);
-        --glass-bar-filter: blur(16px) saturate(112%);
-        --glass-surface-filter: blur(16px) saturate(122%);
-        --glass-lens-filter: var(--glass-refraction, blur(0px)) blur(2px) saturate(122%);
-        /* Web equivalents of MyCHU's subdued Fresnel rim and touch glow. */
-        --glass-rim-light: rgba(255, 255, 255, 0.3);
-        --glass-rim-return: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent);
-        --glass-sheen: rgba(255, 255, 255, 0.18);
-      }
-
-      body[data-mychu-glass][data-ds-dark-theme] {
-        --glass-bar-fill: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 72%, transparent);
-        --glass-surface-fill: color-mix(in srgb, var(--dsw-specific-input-major) 86%, transparent);
-        --glass-lens-fill: color-mix(in srgb, var(--dsw-alias-bg-base) 42%, transparent);
-        --glass-rim-light: rgba(228, 240, 255, 0.22);
-        --glass-sheen: rgba(216, 234, 255, 0.1);
-      }
-    }
-  }
-}
-
-body[data-mychu-glass] :is([data-glass-surface], .openui-intelligent-popover, .openui-select-content) {
-  background-color: var(--glass-surface-fill);
-  -webkit-backdrop-filter: var(--glass-surface-filter, none);
-  backdrop-filter: var(--glass-surface-filter, none);
-}
-
-body[data-mychu-glass] :is(.openui-intelligent-popover, .openui-select-content) {
-  box-shadow: var(--dsw-shadow-lv3);
-}
-
-body[data-mychu-glass] .openui-intelligent-carousel .openui-carousel-button .openui-icon-button {
-  background-color: var(--glass-lens-fill);
-  -webkit-backdrop-filter: var(--glass-lens-filter, none);
-  backdrop-filter: var(--glass-lens-filter, none);
-  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l1);
-
-  &:hover:not(:disabled) {
-    background-color: var(--glass-lens-active);
-  }
-}
-
-body[data-mychu-glass] [data-glass-lens] {
-  --glass-light-position: var(--glass-pointer-position, 26% 14%);
-  position: relative;
-  isolation: isolate;
-  box-sizing: border-box;
-  border: 1px solid var(--dsw-alias-border-l1);
-  background-color: var(--glass-lens-fill);
-  -webkit-backdrop-filter: var(--glass-lens-filter, none);
-  backdrop-filter: var(--glass-lens-filter, none);
-  transition:
-    background-color 160ms ease,
-    transform 240ms cubic-bezier(0.2, 0.8, 0.3, 1.25);
-
-  &::before,
-  &::after {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    border-radius: inherit;
-    pointer-events: none;
-  }
-
-  &::before {
-    inset: -1px;
-    padding: 1px;
-    background:
-      radial-gradient(
-        ellipse at var(--glass-light-position),
-        var(--glass-rim-light),
-        transparent 56%
-      ),
-      radial-gradient(ellipse at 82% 100%, var(--glass-rim-return), transparent 49%);
-    -webkit-mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    mask:
-      linear-gradient(#000 0 0) content-box,
-      linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask-composite: exclude;
-  }
-
-  &::after {
-    inset: 1px;
-    background: radial-gradient(
-      ellipse 50% 42% at var(--glass-light-position),
-      var(--glass-sheen),
-      transparent 80%
-    );
-    opacity: 0.45;
-    transition: opacity 160ms ease;
-  }
-
-  &:hover:not(:disabled),
-  &:active:not(:disabled) {
-    background-color: var(--glass-lens-active);
-  }
-
-  &:hover:not(:disabled)::after {
-    opacity: 0.65;
-  }
-
-  &:active:not(:disabled) {
-    transition-duration: 100ms;
-
-    &::after {
-      opacity: 1;
-    }
-  }
-
-  &:is(button):active:not(:disabled) {
-    transform: scale(1.04, 0.93);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  body[data-mychu-glass] [data-glass-lens] {
-    --glass-light-position: 26% 14%;
-    transition: none;
-
-    &::after {
-      transition: none;
-    }
-
-    &:is(button):active:not(:disabled) {
-      transform: none;
     }
   }
 }

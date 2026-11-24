@@ -1,116 +1,103 @@
-import type { PointerEvent } from 'react'
+import { define } from '@shayxo.dev/liquidglass/element'
+import clsx from 'clsx'
+import { createElement, type ReactNode } from 'react'
 import { usesMyChuLayout } from '../mychu/host.js'
+import { useTheme } from './theme.js'
 import './liquidGlass.css'
 
-const lensId = 'mychu-liquid-lens'
+const tint = 'var(--mychu-glass-tint)'
+const openUiTargets = [
+  '.openui-intelligent-popover',
+  '.openui-select-content',
+  '.openui-carousel-button .openui-icon-button',
+].join(', ')
+let glassEnabled = false
 
-const positionGlassLight = ({
-  currentTarget,
-  clientX,
-  clientY,
-}: PointerEvent<HTMLElement>) => {
-  if (
-    !document.body.hasAttribute('data-mychu-glass') ||
-    (currentTarget instanceof HTMLButtonElement && currentTarget.disabled)
-  ) {
-    return
+export function GlassLens({ children, className }: { children: ReactNode; className?: string }) {
+  const scheme = useTheme()
+  if (!glassEnabled) {
+    return <div className={className}>{children}</div>
   }
-  const { left, top, width, height } = currentTarget.getBoundingClientRect()
-  const x = Math.round(((clientX - left) / width) * 100)
-  const y = Math.round(((clientY - top) / height) * 100)
-  currentTarget.style.setProperty('--glass-pointer-position', `${x}% ${y}%`)
+  return createElement(
+    'liquid-glass',
+    {
+      class: clsx('mychu-glass-lens', className),
+      interactive: '',
+      scheme,
+      tint,
+    },
+    children
+  )
 }
 
-const resetGlassLight = ({ currentTarget }: PointerEvent<HTMLElement>) => {
-  currentTarget.style.removeProperty('--glass-pointer-position')
-}
-
-export const glassLensProps = {
-  'data-glass-lens': true,
-  onPointerDown: positionGlassLight,
-  onPointerMove: positionGlassLight,
-  onPointerLeave: resetGlassLight,
-  onPointerCancel: resetGlassLight,
-  onPointerUp: (event: PointerEvent<HTMLElement>) => {
-    if (event.pointerType !== 'mouse') {
-      resetGlassLight(event)
-    }
-  },
-}
-
-const createDisplacementMap = () => {
-  const size = 64
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = size
-  const context = canvas.getContext('2d')
-  if (!context) {
+export function GlassBackdrop({ radius, compact = false }: { radius?: number; compact?: boolean }) {
+  const scheme = useTheme()
+  if (!glassEnabled) {
     return null
   }
+  return createElement('liquid-glass', {
+    class: clsx('mychu-glass-backdrop', compact && 'mychu-glass-compact'),
+    shape: radius === undefined ? 'capsule' : 'rect',
+    radius,
+    lensing: 'off',
+    scheme,
+    tint,
+    'aria-hidden': true,
+  })
+}
 
-  const image = context.createImageData(size, size)
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const dx = (2 * (x + 0.5)) / size - 1
-      const dy = (2 * (y + 0.5)) / size - 1
-      const radius = Math.hypot(dx, dy)
-      // A neutral center keeps the backdrop stable. Bend it most near the rounded rim.
-      const edge = Math.max(0, Math.min(1, (radius - 0.55) / 0.45))
-      const deflection = (100 * edge * edge) / (radius || 1)
-      const index = (y * size + x) * 4
-      image.data[index] = 128 - dx * deflection
-      image.data[index + 1] = 128 - dy * deflection
-      image.data[index + 2] = 128
-      image.data[index + 3] = 255
+const currentScheme = () => (document.body.hasAttribute('data-ds-dark-theme') ? 'dark' : 'light')
+
+// OpenUI creates these controls and portalled surfaces. Add only an inert background layer.
+function decorateOpenUi(target: Element) {
+  if (!(target instanceof HTMLElement) || target.querySelector(':scope > .mychu-glass-backdrop')) {
+    return
+  }
+  const isCarousel = target.matches('.openui-carousel-button .openui-icon-button')
+  const layer = document.createElement('liquid-glass')
+  layer.className = clsx('mychu-glass-backdrop', isCarousel && 'mychu-glass-compact')
+  layer.shape = isCarousel ? 'capsule' : 'rect'
+  if (!isCarousel) {
+    layer.radius = parseFloat(getComputedStyle(target).borderTopLeftRadius) || 12
+    layer.lensing = 'off'
+  }
+  layer.scheme = currentScheme()
+  layer.tint = tint
+  layer.setAttribute('aria-hidden', 'true')
+  layer.setAttribute('data-openui-glass', '')
+  target.prepend(layer)
+}
+
+export function setupLiquidGlass() {
+  if (!usesMyChuLayout() || !window.customElements || !window.ResizeObserver) {
+    return
+  }
+  define()
+  glassEnabled = true
+
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      if (record.type === 'attributes') {
+        document.querySelectorAll('liquid-glass[data-openui-glass]').forEach((layer) => {
+          layer.setAttribute('scheme', currentScheme())
+        })
+        continue
+      }
+      for (const node of record.addedNodes) {
+        if (!(node instanceof HTMLElement) || !node.isConnected) {
+          continue
+        }
+        if (node.matches(openUiTargets)) {
+          decorateOpenUi(node)
+        }
+        node.querySelectorAll(openUiTargets).forEach(decorateOpenUi)
+      }
     }
-  }
-  context.putImageData(image, 0, 0)
-  return canvas.toDataURL()
+  })
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['data-ds-dark-theme'],
+  })
 }
-
-let displacementMap: string | null = null
-
-export const setupLiquidGlass = () => {
-  if (!usesMyChuLayout()) {
-    return
-  }
-  document.body.setAttribute('data-mychu-glass', '')
-
-  // Other engines can accept the CSS syntax without applying the SVG displacement.
-  if (!navigator.userAgent.includes('Chrome/') || !CSS.supports('backdrop-filter', 'url(#x)')) {
-    return
-  }
-  displacementMap = createDisplacementMap()
-  if (displacementMap) {
-    document.body.style.setProperty('--glass-refraction', `url(#${lensId})`)
-  }
-}
-
-export const LiquidGlassFilters = () =>
-  displacementMap ? (
-    <svg aria-hidden="true" focusable="false" width="0" height="0" className="glass-filters">
-      <filter
-        id={lensId}
-        x="0%"
-        y="0%"
-        width="100%"
-        height="100%"
-        primitiveUnits="objectBoundingBox"
-        colorInterpolationFilters="sRGB"
-      >
-        <feImage
-          href={displacementMap}
-          width="1"
-          height="1"
-          preserveAspectRatio="none"
-          result="rim"
-        />
-        <feDisplacementMap
-          in="SourceGraphic"
-          in2="rim"
-          scale="0.18"
-          xChannelSelector="R"
-          yChannelSelector="G"
-        />
-      </filter>
-    </svg>
-  ) : null

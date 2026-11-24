@@ -1,4 +1,5 @@
 import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { GlassBackdrop } from '../../app/liquidGlass.js'
 import { useTranslate } from '../../i18n/index.js'
 import { computeConversationStats, type ConversationStats } from '../../services/chat/stats.js'
 import type { Session } from '../../services/chat/types.js'
@@ -307,6 +308,7 @@ export const SessionStats = ({ session }: { session: Session }) => {
           setOpen(true)
         }}
       >
+        <GlassBackdrop compact />
         <span>{rounds}</span>
         {stats.tps === null ? null : <span>{format.number(stats.tps)} tok/s</span>}
         {stats.totalTokens > 0 ? <span>{format.compact(stats.totalTokens)} tok</span> : null}

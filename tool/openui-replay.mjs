@@ -14,6 +14,7 @@ const types = {
 
 const bootstrap = () => {
   const query = new URLSearchParams(location.search)
+  const glassDemo = query.get('case') === 'glass'
   if (query.get('view') === 'standalone') {
     localStorage.setItem('chat-demo:api-key', 'replay-local-only')
     localStorage.setItem('chat-demo:locale', 'zh-CN')
@@ -23,6 +24,7 @@ const bootstrap = () => {
       apiKey: 'replay-local-only',
       theme: query.get('theme') === 'dark' ? 'dark' : 'light',
       themeSeed: '#305D85',
+      showBack: glassDemo,
     }
     const bridge = new EventTarget()
     const balanceMode = query.get('balance')
@@ -47,6 +49,10 @@ const bootstrap = () => {
         }
         case 'host.openDeepSeekSettings':
           document.documentElement.dataset.replayHostSettings = 'opened'
+          response = { id, ok: true, result: true }
+          break
+        case 'host.close':
+          document.documentElement.dataset.replayHostBack = 'pressed'
           response = { id, ok: true, result: true }
           break
         case 'files.save': {
@@ -137,7 +143,18 @@ const bootstrap = () => {
       'origin = SvgText("棱边 e=0", 20, 140, 12, "#333", "start")',
       'spacing = SvgText("间距 Δx", 142, 148, 12, "#8257dc", "middle")',
     ].join('\n')
-    const program = interference ? interferenceDiagram : chart ? comparison : calculator
+    const glassControls = [
+      'root = Col([Title("材质回放"), Popover("查看示例", [Text("弹层正文")]), Select($color, ["蓝色", "绿色", "紫色"], "主题预览"), slides])',
+      '$color = "蓝色"',
+      'slides = Carousel([Card([Text("第一张卡片")]), Card([Text("第二张卡片")]), Card([Text("第三张卡片")])], 220)',
+    ].join('\n')
+    const program = glassDemo
+      ? glassControls
+      : interference
+        ? interferenceDiagram
+        : chart
+          ? comparison
+          : calculator
     document.documentElement.dataset.replayPrompt = interactive ? 'openui' : 'markdown'
     document.documentElement.dataset.replayRequests = String(
       Number(document.documentElement.dataset.replayRequests ?? 0) + 1

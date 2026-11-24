@@ -1,4 +1,4 @@
-import { glassLensProps } from '../../app/liquidGlass.js'
+import { GlassLens } from '../../app/liquidGlass.js'
 import { IconPanelLeftOutline16, NewChatIcon } from '../base/icons.js'
 import { useTranslate } from '../../i18n/index.js'
 import { setSiderCollapsed } from '../../services/settings.js'
@@ -11,7 +11,7 @@ export const CollapsedSider = () => {
   const t = useTranslate()
   return (
     <div className={styles.collapsed}>
-      <div className={styles.collapsedGroup} {...glassLensProps}>
+      <GlassLens className={styles.collapsedGroup}>
         <IconButton
           size="m"
           tone="primary"
@@ -26,7 +26,7 @@ export const CollapsedSider = () => {
           tooltip={t('newChat')}
           onClick={newChat}
         />
-      </div>
+      </GlassLens>
     </div>
   )
 }

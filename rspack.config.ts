@@ -102,6 +102,11 @@ export const createConfig = ({
           to: 'LICENSE-OpenUI',
           toType: 'file',
         },
+        ...['LICENSE', 'NOTICE'].map((file) => ({
+          from: path.resolve(root, 'node_modules/@shayxo.dev/liquidglass', file),
+          to: file + '-LiquidGlass',
+          toType: 'file' as const,
+        })),
         {
           from: path.resolve(root, 'src/mychu/clear.html'),
           to: 'clear.html',

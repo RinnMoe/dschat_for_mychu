@@ -1,4 +1,5 @@
 import clsx from 'clsx'
+import { GlassBackdrop } from '../../app/liquidGlass.js'
 import {
   memo,
   useCallback,
@@ -199,13 +200,13 @@ const Input = ({ sessionId, composerRef }: ChatInputProps) => {
       <div
         ref={composerRef}
         className={clsx(styles.wrapper, sessionId !== null && styles.floating)}
-        data-glass-surface=""
         onClick={(event) => {
           if (event.target === event.currentTarget) {
             textareaRef.current?.focus({ preventScroll: true })
           }
         }}
       >
+        <GlassBackdrop radius={24} />
         <DraftAttachments items={attachments} onRetry={retryFile} onRemove={removeFile} />
         <div className={styles.textareaWrapper}>
           <textarea

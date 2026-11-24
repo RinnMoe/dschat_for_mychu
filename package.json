@@ -16,6 +16,7 @@
     "@material/material-color-utilities": "0.3.0",
     "@openuidev/intelligent-ui-library": "0.0.3",
     "@openuidev/react-lang": "1.1.1",
+    "@shayxo.dev/liquidglass": "1.0.0",
     "@types/katex": "^0.16.5",
     "@types/mdast": "~4.0.3",
     "@types/prismjs": "^1.26.1",

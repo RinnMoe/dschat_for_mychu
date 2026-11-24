@@ -17,6 +17,9 @@ importers:
       '@openuidev/react-lang':
         specifier: 1.1.1
         version: 1.1.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(zod@4.6.7)
+      '@shayxo.dev/liquidglass':
+        specifier: 1.0.0
+        version: 1.0.0
       '@types/katex':
         specifier: ^0.16.5
         version: 0.16.8
@@ -1017,6 +1020,14 @@ packages:
       selfsigned: ^5.0.0
     peerDependenciesMeta:
       selfsigned:
+        optional: true
+
+  '@shayxo.dev/liquidglass@1.0.0':
+    resolution: {integrity: sha512-nB6efcGpDIJrvIGTtTuU5hcLT05JmppTkR8nolgy5dYHsCxP5jed7oiwcGieqa1RYoRO5zJ3Af8qfS4hiBjDfg==}
+    peerDependencies:
+      canvaskit-wasm: 0.42.0
+    peerDependenciesMeta:
+      canvaskit-wasm:
         optional: true
 
   '@swc/helpers@0.5.23':
@@ -2994,6 +3005,8 @@ snapshots:
     dependencies:
       '@rspack/core': 2.0.2(@swc/helpers@0.5.23)
       '@rspack/dev-middleware': 2.0.6(@rspack/core@2.0.2(@swc/helpers@0.5.23))
+
+  '@shayxo.dev/liquidglass@1.0.0': {}
 
   '@swc/helpers@0.5.23':
     dependencies:

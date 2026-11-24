@@ -1,5 +1,6 @@
 import { useEffect, type HTMLAttributes, type MutableRefObject, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { GlassBackdrop } from '../../app/liquidGlass.js'
 import { useAnchoredPosition, useDelayedOpen } from '../base/anchored.js'
 import styles from './HoverCard.module.css'
 
@@ -42,11 +43,11 @@ export const HoverCard = ({
             <div
               ref={floatingRef}
               className={styles.card}
-              data-glass-surface=""
               style={position ?? { top: 0, left: 0, visibility: 'hidden' }}
               onMouseEnter={cancel}
               onMouseLeave={() => schedule(false, LEAVE_DELAY)}
             >
+              <GlassBackdrop radius={12} />
               {children}
             </div>,
             document.body
