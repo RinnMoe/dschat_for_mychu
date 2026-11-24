@@ -21,7 +21,6 @@ const bootstrap = () => {
     window.__MYCHU__ = {
       embedded: true,
       apiKey: 'replay-local-only',
-      interactiveRepliesEnabled: query.get('enabled') === '1',
       theme: query.get('theme') === 'dark' ? 'dark' : 'light',
       themeSeed: '#305D85',
     }
@@ -34,7 +33,8 @@ const bootstrap = () => {
           response = { id, ok: true, result: { totalBalance: '28.60' } }
           break
         case 'host.openDeepSeekSettings':
-          response = { id, ok: true, result: false }
+          document.documentElement.dataset.replayHostSettings = 'opened'
+          response = { id, ok: true, result: true }
           break
         case 'files.save': {
           // Keep exports downloadable in a browser without a native file picker.

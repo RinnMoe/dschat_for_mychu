@@ -5,7 +5,7 @@ import { ApiError, streamMessage } from '../api/client.js'
 import type { ChatModel, CreateMessageRequest } from '../api/types.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
 import { cancelUpload, describeUploadError, uploadAttachment, useUploads } from '../attachments.js'
-import { areInteractiveRepliesEnabled, useSettings } from '../settings.js'
+import { useSettings } from '../settings.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
@@ -68,7 +68,7 @@ type ChatState = {
   ready: boolean
   initError: boolean
   /** 历史导入或全部删除期间锁定交互，提交成功前仍展示原有记录。 */
-  importingHistory: boolean
+  clearingHistory: boolean
   /** 仅列表元数据，按 updatedAt 降序；流式消息更新不会改变此数组。 */
   sessions: SessionSummary[]
   sessionCache: Record<string, Session>
@@ -83,7 +83,7 @@ type ChatState = {
 export const useChatStore = create<ChatState>(() => ({
   ready: false,
   initError: false,
-  importingHistory: false,
+  clearingHistory: false,
   sessions: [],
   sessionCache: {},
   sessionLoadErrors: {},
@@ -224,7 +224,7 @@ const persist = (sessionId: string) => {
 }
 
 export const retrySaveSessions = () => {
-  if (!get().importingHistory) {
+  if (!get().clearingHistory) {
     unsavedSessions.forEach(persist)
   }
 }
@@ -232,7 +232,7 @@ export const retrySaveSessions = () => {
 /** 离开前先合并尚未绘制的增量；隐藏期间浏览器可能暂停动画帧。 */
 export const bindChatPersistence = () => {
   const save = () => {
-    if (get().importingHistory) {
+    if (get().clearingHistory) {
       return
     }
     for (const [id, flush] of streamFlushes) {
@@ -269,7 +269,7 @@ const createReply = (): AssistantMessage => {
     model: MODEL,
     thinking,
     search,
-    openUi: areInteractiveRepliesEnabled(),
+    openUi: true,
     prefix: true,
     status: 'pending',
     blocks: [],
@@ -392,34 +392,22 @@ const waitForIdle = (sessionId?: string) =>
     })
   })
 
-/**
- * 替换历史对话：先写入暂存，成功后原子替换旧记录；写入为空即删除全部会话与附件。
- * 期间停止生成并禁止修改会话；失败时清除暂存，保留原有记录。
- */
-export const replaceHistory = async (write: () => Promise<void>): Promise<number> => {
-  if (get().importingHistory) {
-    throw new Error('History replacement is already in progress')
+export const clearHistory = async (): Promise<void> => {
+  if (get().clearingHistory) {
+    throw new Error('History deletion is already in progress')
   }
-  set({ importingHistory: true })
+  set({ clearingHistory: true })
   try {
     for (const controller of Object.values(get().streaming)) {
       controller.abort()
     }
-    // 已开始的单条删除先同步到内存，避免本次替换失败后列表残留已被删除的记录。
+    // 已开始的单条删除先同步到内存，避免本次清除失败后列表残留已被删除的记录。
     await Promise.all(deletionTasks)
     historyEpoch += 1
     initTask = undefined
     sessionLoads.clear()
     await waitForIdle()
-    await db.clearStaging()
-    let summaries: SessionSummary[]
-    try {
-      await write()
-      summaries = await db.commitStaging()
-    } catch (error) {
-      await db.clearStaging().catch(db.reportStorageError('clear unfinished history replacement'))
-      throw error
-    }
+    await db.clearAllHistory()
     sessionAccess.clear()
     unsavedSessions.clear()
     pendingFiles.clear()
@@ -427,18 +415,17 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
     set({
       ready: true,
       initError: false,
-      sessions: sortSessions(summaries),
+      sessions: [],
       sessionCache: {},
       sessionLoadErrors: {},
       sessionSaveErrors: {},
       activeId: null,
     })
-    return summaries.length
   } finally {
-    set({ importingHistory: false })
+    set({ clearingHistory: false })
     retrySaveSessions()
     const { activeId, ready } = get()
-    // 替换失败时恢复被取消的详情读取，原有记录继续可用。
+    // 清除失败时恢复被取消的详情读取，原有记录继续可用。
     if (activeId !== null) {
       void ensureSessionLoaded(activeId)
     } else if (!ready) {
@@ -448,14 +435,14 @@ export const replaceHistory = async (write: () => Promise<void>): Promise<number
 }
 
 export const newChat = () => {
-  if (!get().importingHistory) {
+  if (!get().clearingHistory) {
     set({ activeId: null })
     trimSessionCache()
   }
 }
 
 export const selectSession = (id: string) => {
-  if (!get().importingHistory && get().sessions.some((session) => session.id === id)) {
+  if (!get().clearingHistory && get().sessions.some((session) => session.id === id)) {
     touchSession(id)
     set({ activeId: id })
     void ensureSessionLoaded(id)
@@ -464,7 +451,7 @@ export const selectSession = (id: string) => {
 }
 
 export const renameSession = (id: string, title: string) => {
-  if (get().importingHistory || deletingSessions.has(id)) {
+  if (get().clearingHistory || deletingSessions.has(id)) {
     return
   }
   const controller = getStreamController(id)
@@ -485,7 +472,7 @@ export const renameSession = (id: string, title: string) => {
 }
 
 /**
- * 删除会话；本地原件仅在没有其他会话引用时清理。远端文件不删：导入、编辑、重新生成都会复用同一个附件，
+ * 删除会话；本地原件仅在没有其他会话引用时清理。远端文件不删：编辑、重新生成都会复用同一个附件，
  * 同一服务端文件可能被多个会话引用，不维护引用计数。
  */
 export const removeSession = (id: string): Promise<boolean> => {
@@ -495,7 +482,7 @@ export const removeSession = (id: string): Promise<boolean> => {
 }
 
 const removeSessionData = async (id: string): Promise<boolean> => {
-  if (get().importingHistory || deletingSessions.has(id)) {
+  if (get().clearingHistory || deletingSessions.has(id)) {
     return false
   }
   const epoch = historyEpoch
@@ -537,7 +524,7 @@ const removeSessionData = async (id: string): Promise<boolean> => {
     deletingSessions.delete(id)
     // 删除失败时保留会话，并保存停止生成后的最新状态。
     if (getSession(id)) {
-      if (get().importingHistory) {
+      if (get().clearingHistory) {
         unsavedSessions.add(id)
       } else {
         persist(id)
@@ -553,7 +540,7 @@ export const stopReply = (sessionId: string) => getStreamController(sessionId)?.
  * 同步接收成功才清空草稿，附件原件由会话接管；保存失败仍通过保存入口重试。
  */
 export const sendMessage = (targetSessionId: string | null) => {
-  if (get().importingHistory || !get().ready) {
+  if (get().clearingHistory || !get().ready) {
     return false
   }
   const prepared = prepareDraftMessage(getDraft(targetSessionId), useUploads.getState().tasks)
@@ -628,7 +615,7 @@ export const saveOpenUiState = (
   offset: number,
   state: Record<string, unknown>
 ) => {
-  if (get().importingHistory || get().activeId !== sessionId || getStreamController(sessionId)) {
+  if (get().clearingHistory || get().activeId !== sessionId || getStreamController(sessionId)) {
     return
   }
   const reply = getSession(sessionId)?.messages.find(({ id }) => id === messageId)
@@ -648,7 +635,7 @@ export const saveOpenUiState = (
 
 /** 重新生成当前路径上的回答：在原问题下新增版本，不覆盖旧回答和后续对话。 */
 export const regenerateReply = (sessionId: string, messageId?: string) => {
-  if (get().importingHistory || deletingSessions.has(sessionId)) {
+  if (get().clearingHistory || deletingSessions.has(sessionId)) {
     return
   }
   const session = getSession(sessionId)
@@ -674,7 +661,7 @@ export const regenerateReply = (sessionId: string, messageId?: string) => {
 
 /** 编辑提问后新增同父版本，保留原文件；旧问题的所有回答与后续对话仍可切回。 */
 export const editMessage = (sessionId: string, messageId: string, content: string): boolean => {
-  if (get().importingHistory || deletingSessions.has(sessionId)) {
+  if (get().clearingHistory || deletingSessions.has(sessionId)) {
     return false
   }
   const session = getSession(sessionId)
@@ -706,7 +693,7 @@ export const editMessage = (sessionId: string, messageId: string, content: strin
 }
 
 export const selectMessageVersion = (sessionId: string, messageId: string) => {
-  if (get().importingHistory || deletingSessions.has(sessionId)) {
+  if (get().clearingHistory || deletingSessions.has(sessionId)) {
     return
   }
   if (getStreamController(sessionId)) {
@@ -718,7 +705,7 @@ export const selectMessageVersion = (sessionId: string, messageId: string) => {
 
 /** 继续最后一条未完成的回答：保留原消息与开关，仅将新流的内容追加到原块之后。 */
 export const continueReply = (sessionId: string, messageId: string) => {
-  if (get().importingHistory || deletingSessions.has(sessionId)) {
+  if (get().clearingHistory || deletingSessions.has(sessionId)) {
     return
   }
   const session = getSession(sessionId)
@@ -756,7 +743,7 @@ export const continueReply = (sessionId: string, messageId: string) => {
 
 /** 附件补传失败后重试：保留原回答位置，重新补传并请求 */
 export const retryUpload = (sessionId: string, messageId: string) => {
-  if (get().importingHistory || deletingSessions.has(sessionId)) {
+  if (get().clearingHistory || deletingSessions.has(sessionId)) {
     return
   }
   const session = getSession(sessionId)
@@ -1057,7 +1044,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             event.delta.title?.trim() &&
             titleRequests.has(controller) &&
             !controller.signal.aborted &&
-            !get().importingHistory
+            !get().clearingHistory
           ) {
             const title = event.delta.title.trim()
             updateSession(sessionId, (session) => (session.title ? session : { ...session, title }))

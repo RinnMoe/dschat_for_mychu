@@ -24,7 +24,7 @@ import {
   type ConversationSearchHit,
 } from '../../services/chat/conversationSearch.js'
 
-import { usesMyChuLayout } from '../../mychu/host.js'
+import { isEmbedded, usesMyChuLayout } from '../../mychu/host.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
 import { SidebarSearchResults } from './SidebarSearch.js'
@@ -175,16 +175,20 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
               onClick={() => setSearching(true)}
             />
           )}
-          <IconButton
-            size="m"
-            icon={<IconSettingsOutline16 />}
-            tooltip={t('settings')}
-            tooltipPlacement="bottom"
-            onClick={() => {
-              if (mobile) { closeMobileSider() }
-              openApiSettings()
-            }}
-          />
+          {!isEmbedded() || hasHostBridge() ? (
+            <IconButton
+              size="m"
+              icon={<IconSettingsOutline16 />}
+              tooltip={t('settings')}
+              tooltipPlacement="bottom"
+              onClick={() => {
+                if (mobile) {
+                  closeMobileSider()
+                }
+                openApiSettings()
+              }}
+            />
+          ) : null}
           <IconButton
             size="m"
             icon={<IconPanelLeftOutline16 />}

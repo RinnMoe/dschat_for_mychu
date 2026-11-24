@@ -59,7 +59,7 @@ const Input = ({ sessionId, composerRef }: ChatInputProps) => {
     (state) => sessionId !== null && Object.hasOwn(state.streaming, sessionId)
   )
   const thinking = useSettings((state) => state.thinking)
-  const importingHistory = useChatStore((state) => state.importingHistory)
+  const clearingHistory = useChatStore((state) => state.clearingHistory)
   const isMobile = useIsMobile()
   const search = useSettings((state) => state.search)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -110,7 +110,7 @@ const Input = ({ sessionId, composerRef }: ChatInputProps) => {
   }, [])
 
   const acceptFiles = (files: File[]) => {
-    if (files.length === 0 || useChatStore.getState().importingHistory || !ensureApiKey()) {
+    if (files.length === 0 || useChatStore.getState().clearingHistory || !ensureApiKey()) {
       return
     }
     const error = addDraftFiles(sessionId, files, useSettings.getState().apiKey ?? '')
@@ -125,7 +125,7 @@ const Input = ({ sessionId, composerRef }: ChatInputProps) => {
   }
   const retryFile = useCallback(
     (id: string) => {
-      if (!useChatStore.getState().importingHistory && ensureApiKey()) {
+      if (!useChatStore.getState().clearingHistory && ensureApiKey()) {
         retryDraftAttachment(sessionId, id, useSettings.getState().apiKey ?? '')
       }
     },
@@ -133,7 +133,7 @@ const Input = ({ sessionId, composerRef }: ChatInputProps) => {
   )
   const removeFile = useCallback(
     (id: string) => {
-      if (!useChatStore.getState().importingHistory) {
+      if (!useChatStore.getState().clearingHistory) {
         removeDraftAttachment(sessionId, id)
       }
     },
@@ -159,7 +159,7 @@ const Input = ({ sessionId, composerRef }: ChatInputProps) => {
   useEffect(
     () =>
       useChatStore.subscribe((state, previous) => {
-        if (state.importingHistory && !previous.importingHistory) {
+        if (state.clearingHistory && !previous.clearingHistory) {
           cancelVoice()
         }
       }),
@@ -170,13 +170,13 @@ const Input = ({ sessionId, composerRef }: ChatInputProps) => {
   const recording = voice.status === 'recording'
 
   // 排队、上传中或上传失败的附件都留在输入框，全部上传成功后才能发送
-  const canSend = !importingHistory && !streaming && voice.status === 'idle' && draftReady
+  const canSend = !clearingHistory && !streaming && voice.status === 'idle' && draftReady
   const hasDraft = text.trim().length > 0 || attachments.length > 0
   const showVoice = voice.status !== 'idle' || (!streaming && !hasDraft)
 
   const send = () => {
     if (
-      useChatStore.getState().importingHistory ||
+      useChatStore.getState().clearingHistory ||
       voice.status !== 'idle' ||
       !prepareDraftMessage(getDraft(sessionId), useUploads.getState().tasks)
     ) {
@@ -216,7 +216,7 @@ const Input = ({ sessionId, composerRef }: ChatInputProps) => {
             rows={2}
             // 移动端不自动聚焦，避免一打开就弹出键盘
             autoFocus={!isMobile}
-            disabled={importingHistory}
+            disabled={clearingHistory}
             value={text}
             onChange={(event) => setText(event.target.value)}
             onMouseDown={(event) => {
@@ -289,7 +289,7 @@ const Input = ({ sessionId, composerRef }: ChatInputProps) => {
               }
               tooltip={attachMenuOpen ? t('close') : t('uploadFile')}
               aria-expanded={attachMenuOpen}
-              disabled={importingHistory}
+              disabled={clearingHistory}
               onClick={() => {
                 if (ensureApiKey()) {
                   setAttachMenuOpen((value) => !value)
@@ -328,7 +328,7 @@ const Input = ({ sessionId, composerRef }: ChatInputProps) => {
                 onClick={() => {
                   if (
                     voice.status !== 'idle' ||
-                    (!useChatStore.getState().importingHistory && ensureApiKey())
+                    (!useChatStore.getState().clearingHistory && ensureApiKey())
                   ) {
                     void voice.toggle()
                   }

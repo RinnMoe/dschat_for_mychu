@@ -12,21 +12,20 @@ export const useSettingsDialog = create(() => ({
   section: 'general' as SettingsSection,
 }))
 
-export const openSettings = (section: SettingsSection) =>
-  useSettingsDialog.setState({ open: true, section })
+export const openSettings = (section: SettingsSection) => {
+  if (isEmbedded()) {
+    if (hasHostBridge()) {
+      void openHostSettings().catch(() => {})
+    }
+  } else {
+    useSettingsDialog.setState({ open: true, section })
+  }
+}
 
 export const closeSettings = () => useSettingsDialog.setState({ open: false })
 
 /** 嵌入 MyCHU 时 API 设置由宿主统一管理，不再打开 chat-demo 设置弹窗。 */
-export const openApiSettings = () => {
-  if (isEmbedded()) {
-    if (hasHostBridge()) {
-      void openHostSettings()
-    }
-    return
-  }
-  openSettings('data')
-}
+export const openApiSettings = () => openSettings('data')
 
 /** 没有 API Key 时打开宿主或网页的 API 设置，返回是否已有 Key */
 export const ensureApiKey = () => {

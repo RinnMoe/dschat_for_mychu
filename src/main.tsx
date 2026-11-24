@@ -3,13 +3,14 @@ import { App } from './app/App.js'
 import { setupTheme } from './app/theme.js'
 import { LiquidGlassFilters, setupLiquidGlass } from './app/liquidGlass.js'
 import { ensureKatex } from './services/markdown/katex.js'
+import { setupHostSettings } from './mychu/settings.js'
 import './app/theme.css'
 import './app/global.css'
-import './mychu/backup.js'
 
 ensureKatex()
 setupTheme()
 setupLiquidGlass()
+setupHostSettings()
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <>

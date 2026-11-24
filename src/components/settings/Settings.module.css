@@ -104,48 +104,6 @@
   line-height: 22px;
 }
 
-.uploadButton {
-  padding: 0 13px;
-}
-
-.openUiSwitch {
-  appearance: none;
-  display: grid;
-  align-items: center;
-  flex: none;
-  width: 44px;
-  height: 26px;
-  margin: 0;
-  padding-inline: 3px;
-  border: 1px solid var(--dsw-alias-label-secondary);
-  border-radius: 999px;
-  background: var(--dsw-alias-bg-layer-2);
-  cursor: pointer;
-
-  &::before {
-    content: '';
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    background: var(--dsw-alias-label-secondary);
-  }
-
-  &:checked {
-    border-color: var(--dsw-alias-brand-primary);
-    background: var(--dsw-alias-brand-primary);
-  }
-
-  &:checked::before {
-    justify-self: end;
-    background: var(--dsw-alias-bg-base);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--dsw-alias-brand-primary);
-    outline-offset: 2px;
-  }
-}
-
 .locationCell {
   flex-wrap: wrap;
 }
@@ -445,15 +403,6 @@
   }
 }
 
-.importConfirm {
-  padding-top: 26px;
-  padding-bottom: 24px;
-}
-
-.importConfirmText {
-  color: var(--dsw-alias-label-primary);
-}
-
 .deleteConfirm {
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
@@ -476,18 +425,5 @@
     white-space: normal;
     overflow-wrap: anywhere;
     max-width: 100%;
-  }
-}
-
-
-/* 嵌入 MyCHU 时设置只剩 API Key 与清空会话，避免底部弹层出现大量空白。 */
-.dialog.embeddedDialog {
-  height: 320px;
-}
-
-@media not all and (min-width: 768px) {
-  .dialog.embeddedDialog {
-    height: 300px;
-    max-height: calc(100% - 64px);
   }
 }

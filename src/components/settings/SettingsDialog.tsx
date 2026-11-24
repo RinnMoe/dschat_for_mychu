@@ -3,24 +3,15 @@ import { useRef, useState, type ReactNode } from 'react'
 import {
   IconDarkOutline16,
   IconDataOutline16,
-  IconDownloadOutline16,
   IconFollowsystemOutline16,
   IconLightOutline16,
   IconSettingsOutline16,
-  IconUploadOutline14,
 } from '../base/icons.js'
-import {
-  BackupError,
-  clearHistory,
-  exportHistory,
-  importHistory,
-} from '../../services/chat/backup.js'
 import { useIsMobile } from '../../app/viewport.js'
-import { useChatStore } from '../../services/chat/store.js'
+import { clearHistory, useChatStore } from '../../services/chat/store.js'
 import { regionCodes, getRegionName, provinces } from '../../services/location.js'
 import {
   isChineseBrowser,
-  setInteractiveRepliesEnabled,
   setLocale,
   setLocation,
   setThemePreference,
@@ -28,10 +19,8 @@ import {
   useSettings,
   type ThemePreference,
 } from '../../services/settings.js'
-import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
+import { useTranslate, type TranslationKey } from '../../i18n/index.js'
 import { isEmbedded } from '../../mychu/host.js'
-import { hasHostBridge, openHostSettings } from '../../mychu/bridge.js'
-import { saveBlob } from '../../mychu/files.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
 import { Select } from '../base/Select.js'
@@ -41,12 +30,12 @@ import { closeSettings, useSettingsDialog, type SettingsSection } from './settin
 import styles from './Settings.module.css'
 
 /**
- * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置）与「数据管理」（API Key、导入、导出、删除）。
+ * 设置弹窗：分「通用设置」（主题、语言、朗读音色、位置）与「数据管理」（API Key、删除）。
  * 桌面端为居中弹窗、左侧导航；移动端为底部弹层、导航横排在内容上方
  */
 export const SettingsDialog = () => {
   const open = useSettingsDialog((state) => state.open)
-  return open ? <SettingsContent /> : null
+  return open && !isEmbedded() ? <SettingsContent /> : null
 }
 
 const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode }[] = [
@@ -61,21 +50,19 @@ const sections: { value: SettingsSection; label: TranslationKey; icon: ReactNode
 const SettingsContent = () => {
   const t = useTranslate()
   const isMobile = useIsMobile()
-  const embedded = isEmbedded()
   // 打开时按调用方指定的分组选中，之后在弹窗内切换
   const [section, setSection] = useState(() => useSettingsDialog.getState().section)
-  // 切换分组不丢失正在输入的 API Key 与导入状态
+  // 切换分组时保留正在输入的 API Key
   const apiKeyEditor = useApiKeyEditor()
-  const historyImport = useHistoryImport()
   const historyDelete = useHistoryDelete()
-  const replacingHistory = useChatStore((state) => state.importingHistory)
-  const historyBusy = historyImport.busy || historyDelete.busy || replacingHistory
+  const replacingHistory = useChatStore((state) => state.clearingHistory)
+  const historyBusy = historyDelete.busy || replacingHistory
   return (
     <>
       <Modal
-        title={embedded ? t('aiAssistantSettings') : t('settings')}
+        title={t('settings')}
         closable
-        className={clsx(styles.dialog, embedded && styles.embeddedDialog)}
+        className={styles.dialog}
         mainClassName={styles.dialogMain}
         onClose={() => {
           if (!historyDelete.busy) {
@@ -83,59 +70,34 @@ const SettingsContent = () => {
           }
         }}
       >
-        {embedded ? null : (
-          <div role="tablist" className={styles.navigation}>
-            {sections.map((item) => (
-              <button
-                key={item.value}
-                type="button"
-                role="tab"
-                aria-selected={section === item.value}
-                className={clsx(styles.navItem, section === item.value && styles.navItemActive)}
-                onClick={() => setSection(item.value)}
-              >
-                {item.icon}
-                {t(item.label)}
-              </button>
-            ))}
-          </div>
-        )}
+        <div role="tablist" className={styles.navigation}>
+          {sections.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              role="tab"
+              aria-selected={section === item.value}
+              className={clsx(styles.navItem, section === item.value && styles.navItemActive)}
+              onClick={() => setSection(item.value)}
+            >
+              {item.icon}
+              {t(item.label)}
+            </button>
+          ))}
+        </div>
         <div role="tabpanel" className={styles.content}>
-          {embedded ? (
-            <>
-              <HostApiKeyNotice />
-              <SettingCell
-                label={t('deleteAllSessions')}
-                status={null}
-                action={
-                  <Button
-                    variant="dangerOutlined"
-                    size="m"
-                    className={styles.cellButton}
-                    disabled={historyBusy}
-                    onClick={historyDelete.open}
-                  >
-                    {t('delete')}
-                  </Button>
-                }
-              />
-            </>
-          ) : section === 'general' ? (
+          {section === 'general' ? (
             <>
               <ThemeSetting />
               <LocaleSetting />
               <TtsVoiceSetting />
-              <OpenUiSetting />
               <LocationSetting />
             </>
           ) : (
             <>
               <ApiKeyField editor={apiKeyEditor} />
-              <ImportHistory historyImport={historyImport} disabled={historyBusy} />
-              <ExportHistory disabled={historyBusy} />
               <SettingCell
                 label={t('deleteAllSessions')}
-                status={null}
                 action={
                   <Button
                     variant="dangerOutlined"
@@ -153,26 +115,8 @@ const SettingsContent = () => {
           )}
         </div>
       </Modal>
-      {historyImport.file ? <ImportConfirm historyImport={historyImport} /> : null}
       {historyDelete.opened ? <DeleteAllConfirm historyDelete={historyDelete} /> : null}
     </>
-  )
-}
-
-const OpenUiSetting = () => {
-  const t = useTranslate()
-  const enabled = useSettings((state) => state.interactiveRepliesEnabled)
-  return (
-    <label className={clsx(styles.cell, styles.row)}>
-      <span className={styles.text}>{t('settingsInteractiveReplies')}</span>
-      <input
-        type="checkbox"
-        role="switch"
-        className={styles.openUiSwitch}
-        checked={enabled}
-        onChange={(event) => setInteractiveRepliesEnabled(event.currentTarget.checked)}
-      />
-    </label>
   )
 }
 
@@ -261,7 +205,6 @@ const LocationSetting = () => {
   return (
     <SettingCell
       label={t('settingsLocation')}
-      status={null}
       className={styles.locationCell}
       action={
         <div className={styles.locationSelectors}>
@@ -319,7 +262,6 @@ const LocaleSetting = () => {
   return (
     <SettingCell
       label={t('settingsLocalePreference')}
-      status={null}
       action={
         <Select
           ariaLabel={t('settingsLocalePreference')}
@@ -342,7 +284,6 @@ const TtsVoiceSetting = () => {
   return (
     <SettingCell
       label={t('settingsTtsVoice')}
-      status={null}
       action={
         <Select
           ariaLabel={t('settingsTtsVoice')}
@@ -355,34 +296,6 @@ const TtsVoiceSetting = () => {
         />
       }
     />
-  )
-}
-
-/** 覆盖导入的二次确认，叠在设置弹窗上 */
-const ImportConfirm = ({
-  historyImport,
-}: {
-  historyImport: ReturnType<typeof useHistoryImport>
-}) => {
-  const t = useTranslate()
-  return (
-    <Modal
-      title={t('historyImportConfirmTitle')}
-      className={styles.importConfirm}
-      onClose={historyImport.cancel}
-      footer={
-        <>
-          <Button variant="outlined" size="m" autoFocus onClick={historyImport.cancel}>
-            {t('cancel')}
-          </Button>
-          <Button variant="dangerOutlined" size="m" onClick={() => void historyImport.confirm()}>
-            {t('historyImportConfirm')}
-          </Button>
-        </>
-      }
-    >
-      <div className={styles.importConfirmText}>{t('historyImportConfirmDescription')}</div>
-    </Modal>
   )
 }
 
@@ -437,195 +350,24 @@ const ThemeSetting = () => {
   )
 }
 
-/** `reason` 为失败原因的文案 key，展示时按当前语言翻译后填入 `message` 参数。 */
-type Status = (TranslationMessage & { error?: boolean; reason?: TranslationKey }) | null
-
-/** 导出失败附带原因：预期的错误用对应文案作原因，其他错误用错误信息。 */
-const errorStatus = (key: TranslationKey, error: unknown): Status => ({
-  key,
-  ...(error instanceof BackupError
-    ? { reason: error.key }
-    : { params: { message: error instanceof Error ? error.message : String(error) } }),
-  error: true,
-})
-
-/** 嵌入 MyCHU 时 Key 由宿主原生设置页管理，网页不再提供编辑入口。 */
-const HostApiKeyNotice = () => {
-  const t = useTranslate()
-  return (
-    <SettingCell
-      label={t('apiKeyManagedByHost')}
-      description={t('apiKeyManagedByHostDescription')}
-      status={null}
-      action={
-        hasHostBridge() ? (
-          <Button
-            variant="outlined"
-            size="m"
-            className={styles.cellButton}
-            onClick={() => void openHostSettings()}
-          >
-            {t('openMyChuSettings')}
-          </Button>
-        ) : null
-      }
-    />
-  )
-}
-
 const SettingCell = ({
   label,
   description,
-  status,
   action,
   className,
 }: {
   label: string
   description?: string
-  status: Status
   action: ReactNode
   className?: string
 }) => {
-  const t = useTranslate()
   return (
     <div className={clsx(styles.cell, styles.row, className)}>
       <div className={styles.text}>
         <div className={styles.label}>{label}</div>
-        {status || description ? (
-          <div className={clsx(styles.description, status?.error && styles.error)}>
-            {status
-              ? t(status.key, status.reason ? { message: t(status.reason) } : status.params)
-              : description}
-          </div>
-        ) : null}
+        {description ? <div className={styles.description}>{description}</div> : null}
       </div>
       {action}
     </div>
-  )
-}
-
-/** 选文件后先提示覆盖；确认后才检查文件并执行导入，任何错误都提示导入失败。 */
-const useHistoryImport = () => {
-  const [file, setFile] = useState<File | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState<Status>(null)
-  const importing = useRef(false)
-
-  const confirm = async () => {
-    if (!file || importing.current) {
-      return
-    }
-    importing.current = true
-    setFile(null)
-    setBusy(true)
-    setStatus(null)
-    try {
-      const count = await importHistory(file)
-      setStatus({ key: count === 1 ? 'historyImportedOne' : 'historyImported', params: { count } })
-    } catch {
-      setStatus({ key: 'historyImportFailed', error: true })
-    } finally {
-      importing.current = false
-      setBusy(false)
-    }
-  }
-
-  return { file, busy, status, select: setFile, cancel: () => setFile(null), confirm }
-}
-
-/** 导入 = 覆盖：用选中文件替换本地全部会话与附件。 */
-const ImportHistory = ({
-  historyImport,
-  disabled,
-}: {
-  historyImport: ReturnType<typeof useHistoryImport>
-  disabled: boolean
-}) => {
-  const t = useTranslate()
-  const inputRef = useRef<HTMLInputElement>(null)
-
-  return (
-    <SettingCell
-      label={t('historyImport')}
-      description={t('historyImportDescription')}
-      status={historyImport.status}
-      action={
-        <>
-          <Button
-            variant="outlined"
-            size="m"
-            className={clsx(styles.cellButton, styles.uploadButton)}
-            disabled={disabled}
-            onClick={() => inputRef.current?.click()}
-          >
-            <IconUploadOutline14 />
-            {t('upload')}
-          </Button>
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".zip,application/zip,application/x-zip-compressed"
-            hidden
-            onChange={(event) => {
-              const file = event.target.files?.[0]
-              event.target.value = ''
-              if (file) {
-                historyImport.select(file)
-              }
-            }}
-          />
-        </>
-      }
-    />
-  )
-}
-
-/** 将全部会话及图片导出为 ZIP 文件并下载 */
-const ExportHistory = ({ disabled }: { disabled: boolean }) => {
-  const t = useTranslate()
-  const empty = useChatStore((state) => state.sessions.length === 0)
-  const [busy, setBusy] = useState(false)
-  const [status, setStatus] = useState<Status>(null)
-
-  const onExport = async () => {
-    setBusy(true)
-    setStatus(null)
-    try {
-      const { name, blob } = await exportHistory()
-      if (await saveBlob(blob, name)) {
-        setStatus({ key: 'historyExported' })
-        return
-      }
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = name
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 10_000)
-    } catch (error) {
-      setStatus(errorStatus('historyExportFailed', error))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <SettingCell
-      label={t('exportAllLabel')}
-      description={t('historyExportDescription')}
-      status={status}
-      action={
-        <Button
-          variant="outlined"
-          size="m"
-          className={styles.cellButton}
-          disabled={disabled || busy || empty}
-          onClick={() => void onExport()}
-        >
-          <IconDownloadOutline16 />
-          {t('exportAllDownload')}
-        </Button>
-      }
-    />
   )
 }

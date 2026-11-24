@@ -17,7 +17,6 @@ type Settings = {
   ttsVoice: TtsVoice
   thinking: boolean
   search: boolean
-  interactiveRepliesEnabled: boolean
   siderCollapsed: boolean
 }
 
@@ -29,7 +28,6 @@ const KEYS = {
   ttsVoice: 'chat-demo:tts-voice',
   thinking: 'chat-demo:thinking',
   search: 'chat-demo:search',
-  interactiveRepliesEnabled: 'chat-demo:openui-replies',
   siderCollapsed: 'chat-demo:sider-collapsed',
 } as const
 
@@ -114,7 +112,6 @@ export const useSettings = create<Settings>(() => ({
   ttsVoice: initialTtsVoice(),
   thinking: read(KEYS.thinking) === 'true',
   search: read(KEYS.search) === 'true',
-  interactiveRepliesEnabled: !embedded && read(KEYS.interactiveRepliesEnabled) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
 }))
 
@@ -155,17 +152,6 @@ export const setThinking = (thinking: boolean) => {
 export const setSearch = (search: boolean) => {
   write(KEYS.search, String(search))
   useSettings.setState({ search })
-}
-
-export const areInteractiveRepliesEnabled = () =>
-  embedded
-    ? hostConfig().interactiveRepliesEnabled === true
-    : useSettings.getState().interactiveRepliesEnabled
-
-export const setInteractiveRepliesEnabled = (enabled: boolean) => {
-  if (embedded) {return}
-  write(KEYS.interactiveRepliesEnabled, String(enabled))
-  useSettings.setState({ interactiveRepliesEnabled: enabled })
 }
 
 export const setSiderCollapsed = (siderCollapsed: boolean) => {
