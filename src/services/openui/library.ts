@@ -1,5 +1,9 @@
-import { library as thesysLibrary } from '@openuidev/intelligent-ui-library'
-import { defineAction } from '@openuidev/react-lang'
+import {
+  additionalRules,
+  examples,
+  library as thesysLibrary,
+} from '@openuidev/intelligent-ui-library'
+import { createParser, defineAction, type ParseResult } from '@openuidev/react-lang'
 import { z } from 'zod'
 
 const copy = defineAction({
@@ -13,26 +17,84 @@ export const replyLibrary = thesysLibrary.extend({
   actions: { add: [copy] },
 })
 
-let generatedPrompt: string | undefined
+const answerFormat = [
+  'Choose the answer format before writing. Default to ordinary Markdown and start with the answer in the user’s language.',
+  'Use Markdown for a single fact, name lookup, translation, definition, fixed calculation, or explanation that is clear in prose. For a short answer, omit a heading that repeats the question. Follow an explicit request for text only.',
+  'Use OpenUI when the user requests a visual or interactive tool, or when a diagram, chart, comparison, adjustable inputs, or a step-by-step demonstration materially helps them understand or make a decision. They do not need to ask for OpenUI by name.',
+  'The OpenUI syntax, examples, and verification below apply only when you choose to generate a UI.',
+].join('\n')
 
-export const replyInstructions = () =>
-  (generatedPrompt ??= replyLibrary.prompt({
-    preamble:
-      'Respond in the user’s language. Write a useful standalone Markdown answer. When a visual or local interaction materially helps, add an OpenUI Lang block to that answer. Follow the assistant’s identity, source and capability instructions for both text and UI.',
-    inlineMode: true,
+// Keep upstream composition guidance, with the trigger scoped to tasks that benefit from a tool.
+const rules = additionalRules.map((rule) =>
+  rule
+    .replace(/; HtmlView only[^.]*\.$/, '.')
+    .replace(
+      /^Answer with a working tool whenever the request involves [^:]+:/,
+      'When a working tool would help the user explore or change the result:'
+    )
+)
+
+const hostRules = [
+  'Follow the assistant identity, language, campus source checks, and capability limits for both text and UI. For MyCHU operation or data access questions, return the exact plain-text response required by the system instructions.',
+  'Use verified sources for university policies, notices, and deadlines. Do not assume missing campus facts, course schedules, or personal data. Use an explicitly labeled example when only illustrative values are available.',
+  'When using DeepSeek search or link reading, finish collecting sources before starting the final OpenUI program.',
+]
+
+const prompts = new Map<boolean, string>()
+
+export const replyInstructions = (legacyInline = false) => {
+  const cached = prompts.get(legacyInline)
+  if (cached) {
+    return cached
+  }
+  const prompt = replyLibrary.prompt({
+    preamble: answerFormat,
+    // Keep the format of an in-progress reply created before full-document output was introduced.
+    inlineMode: legacyInline,
     bindings: true,
     toolCalls: false,
     additionalRules: [
-      'Use a top-level openui-lang fence for each interactive region and close it before resuming Markdown. Use at most three regions. Put root = Col(...) first within each region.',
-      'Simple questions and fixed calculations usually need only Markdown. Make comparisons with Table or Chart, calculations with inputs and reactive expressions, and walkthroughs with step state and buttons. Compose controls from the task, and use wrapping rows or responsive grids on phones.',
-      'Use $variables, @Set, @Reset and the supplied functions for local interactions. Every control should change something visible; show valid defaults. Label follow-up buttons clearly: @ToAssistant fills the chat composer for the user to review and send.',
-      'Use information from the conversation or sourced results and mark assumptions. Keep citation markers in the surrounding Markdown. Use Image only with a supplied or sourced image URL, and avoid inventing endpoints, media or local application capabilities.',
-      'For MyCHU app operation or data access questions that the assistant must decline, use the required plain-text response.',
+      ...rules,
+      ...hostRules,
+      ...(legacyInline
+        ? [
+            'Continue the existing Markdown and top-level openui-lang fences, using at most three regions in the reply.',
+          ]
+        : [
+            'For an OpenUI answer, begin with root = Col(...) and put prose and formulas in Text and Math. For a Markdown answer, write the Markdown directly, with no OpenUI wrapper. When completing an unfinished answer, continue its existing format.',
+          ]),
     ],
-    examples: [
-      'A quantity tool with an immediate result and repeatable defaults:\n\n' +
-        'root = Col([Title("Workshop total"), count, Text("Total: " + @Round(30 + $qty * 12) + " yuan"), reset])\n' +
-        '$qty = 3\ncount = Slider($qty, 1, 12, 1, "Participants")\n' +
-        'reset = Button("Reset", @Reset($qty))',
-    ],
-  }))
+    examples,
+  })
+  prompts.set(legacyInline, prompt)
+  return prompt
+}
+
+export const openUiIssue = (result: ParseResult | null) => {
+  if (!result || (!result.root && !result.rootExpression)) {
+    return 'structure'
+  }
+  if (result.queryStatements.length || result.mutationStatements.length) {
+    return 'tool'
+  }
+  if (result.meta.incomplete) {
+    return 'incomplete'
+  }
+  if (result.meta.unresolved.length) {
+    return 'reference'
+  }
+  return result.meta.errors.some((entry) => entry.severity !== 'warning') ? 'schema' : null
+}
+
+export const hasOpenUiPreview = (result: ParseResult) => {
+  const children: unknown = result.root?.props.children
+  return (
+    Array.isArray(children) &&
+    children.some(
+      (child) => child?.type === 'element' && Object.hasOwn(replyLibrary.components, child.typeName)
+    )
+  )
+}
+
+export const openUiProgramIssue = (program: string) =>
+  openUiIssue(createParser(replyLibrary.toJSONSchema(), replyLibrary.root).parse(program))

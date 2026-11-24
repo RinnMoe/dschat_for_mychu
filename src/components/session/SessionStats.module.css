@@ -189,6 +189,10 @@
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 14px;
 
+  & + & {
+    margin-top: 8px;
+  }
+
   .note {
     margin: 6px 0 0;
   }

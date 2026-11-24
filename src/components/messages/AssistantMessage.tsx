@@ -1,13 +1,13 @@
 import { useTranslate } from '../../i18n/index.js'
 import clsx from 'clsx'
-import { memo } from 'react'
+import { memo, useRef } from 'react'
 import { IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
 import { describeReply } from '../../services/chat/describe.js'
 import { canContinueReply } from '../../services/chat/reply.js'
 import { continueReply, regenerateReply } from '../../services/chat/store.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import type { AssistantMessage as AssistantMessageType } from '../../services/chat/types.js'
-import { proseFromOpenUiReply } from '../../services/openui/replyParts.js'
+import { normalizeOpenUiDocument, proseFromOpenUiReply } from '../../services/openui/replyParts.js'
 import { openApiSettings } from '../settings/settingsDialogState.js'
 import { IconButton } from '../base/IconButton.js'
 import { Button } from '../base/Button.js'
@@ -46,17 +46,27 @@ export const AssistantMessage = memo(function AssistantMessage({
   onSelectVersion: SelectMessageVersion
 }) {
   const t = useTranslate()
+  const documentBody = useRef<HTMLDivElement>(null)
   const view = useReplyView(message, streaming)
   const panelEntry = useSearchPanel((state) => state.entry)
   const notice = streaming ? null : describeReply(message)
   // 安全拒绝：已下发的思考与正文按协议丢弃，只显示模板答复。
   const refused = message.stopReason === 'refusal'
   const answer = refused ? null : view.answer
-  const prose = answer && message.openUi ? proseFromOpenUiReply(answer.text) : answer?.text
+  const program = answer && message.openUi ? normalizeOpenUiDocument(answer.text) : undefined
+  const prose = program
+    ? ''
+    : answer && message.openUi
+      ? proseFromOpenUiReply(answer.text)
+      : answer?.text
   const responseText = [prose, notice?.presentation === 'response' ? notice.text : null]
     .filter(Boolean)
     .join('\n\n')
-  const copyText = responseText || notice?.text
+  const renderedText = program
+    ? () => documentBody.current?.innerText.trim() || notice?.text || ''
+    : undefined
+  const copyText = renderedText ?? (responseText || notice?.text)
+  const readText = renderedText ?? responseText
   const waiting = streaming && view.steps.length === 0 && !view.answer && !message.thinking
   const summaryEntry = `${message.id}-summary`
   return (
@@ -66,14 +76,16 @@ export const AssistantMessage = memo(function AssistantMessage({
           message={message}
           view={view}
           streaming={streaming}
-          hasResponse={!!responseText}
+          hasResponse={!!program || !!responseText}
         />
       )}
       {answer && message.openUi ? (
         <OpenUiReplyBody
           sessionId={sessionId}
           messageId={message.id}
-          markdown={answer.markdown}
+          markdown={program ?? answer.markdown}
+          bodyRef={program ? documentBody : undefined}
+          citationIndexes={program ? answer.citationIndexes : undefined}
           streaming={streaming}
           sources={view.sources}
           savedState={message.openUiState}
@@ -111,11 +123,7 @@ export const AssistantMessage = memo(function AssistantMessage({
             {notice.action === 'apiKey' ? (
               <>
                 {' '}
-                <button
-                  type="button"
-                  className={styles.noticeAction}
-                  onClick={openApiSettings}
-                >
+                <button type="button" className={styles.noticeAction} onClick={openApiSettings}>
                   {t('changeApiKey')}
                 </button>
               </>
@@ -155,8 +163,8 @@ export const AssistantMessage = memo(function AssistantMessage({
           <BranchSwitcher versions={versions} disabled={busy} onSelect={onSelectVersion} />
           <div className={clsx(styles.actions, isLast && styles.alwaysShow)}>
             {copyText ? <CopyButton text={copyText} /> : null}
-            {responseText && !refused ? (
-              <ReadAloudButton messageId={message.id} text={responseText} />
+            {readText && !refused ? (
+              <ReadAloudButton messageId={message.id} text={readText} />
             ) : null}
             <IconButton
               icon={<IconRefreshOutline16 />}

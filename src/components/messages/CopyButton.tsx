@@ -6,7 +6,7 @@ import { showToast } from '../base/toastState.js'
 import { copyText } from '../../utils/clipboard.js'
 
 /** 复制成功后图标换成对勾 1 秒，期间再次点击不重复复制 */
-export const CopyButton = ({ text }: { text: string }) => {
+export const CopyButton = ({ text }: { text: string | (() => string) }) => {
   const t = useTranslate()
   const [copied, setCopied] = useState(false)
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -21,7 +21,8 @@ export const CopyButton = ({ text }: { text: string }) => {
         if (copied) {
           return
         }
-        if (!(await copyText(text))) {
+        const value = typeof text === 'function' ? text() : text
+        if (!value || !(await copyText(value))) {
           showToast({ key: 'copyFailed' })
           return
         }

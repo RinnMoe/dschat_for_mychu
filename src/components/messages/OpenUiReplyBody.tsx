@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, type ReactNode } from 'react'
+import { Component, lazy, Suspense, type ReactNode, type Ref } from 'react'
 import { useTranslate } from '../../i18n/index.js'
 import { splitOpenUiReply } from '../../services/openui/replyParts.js'
 import type { Source } from '../../services/chat/view.js'
@@ -27,6 +27,8 @@ export const OpenUiReplyBody = ({
   streaming,
   sources,
   savedState,
+  bodyRef,
+  citationIndexes,
 }: {
   sessionId: string
   messageId: string
@@ -34,11 +36,13 @@ export const OpenUiReplyBody = ({
   streaming: boolean
   sources: Source[]
   savedState?: Record<number, Record<string, unknown>>
+  bodyRef?: Ref<HTMLDivElement>
+  citationIndexes?: number[]
 }) => {
   const t = useTranslate()
   const parts = splitOpenUiReply(markdown)
   return (
-    <div className="ds-assistant-message-main-content">
+    <div className="ds-assistant-message-main-content" ref={bodyRef}>
       {parts.map((part, index) => {
         const key = messageId + '-' + part.offset
         if (part.type === 'markdown') {
@@ -82,6 +86,15 @@ export const OpenUiReplyBody = ({
           </RegionBoundary>
         )
       })}
+      {citationIndexes?.length ? (
+        <Markdown
+          content={citationIndexes.map((index) => `[citation:${index}]`).join(' ')}
+          loading={false}
+          cacheKey={`${messageId}-openui-sources`}
+          disableLink={false}
+          sources={sources}
+        />
+      ) : null}
     </div>
   )
 }

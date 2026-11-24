@@ -34,6 +34,7 @@ The output is written to `dist/`. Deploy it to a static web server or open `dist
 - Upload, paste, or drag and drop attachments; use voice input and read replies aloud. A live audio spectrum appears in the first row of the input area while recording on mobile.
 - Markdown, syntax highlighting, KaTeX math, and Mermaid diagrams.
 - Simplified Chinese and English, light and dark themes, mobile layouts, and location settings.
+- OpenUI interactive replies stream through the existing DeepSeek request. The OpenUI runtime renders the interface and diagnoses incomplete programs locally. The conversation statistics overview shows device-local reliability counters.
 
 ## Data and storage
 

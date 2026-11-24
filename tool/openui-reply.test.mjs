@@ -1,9 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { library } from '@openuidev/intelligent-ui-library'
-import { createParser } from '@openuidev/react-lang'
-import { proseFromOpenUiReply, splitOpenUiReply } from '../src/services/openui/replyParts.ts'
+import { createParser, createStreamingParser } from '@openuidev/react-lang'
+import {
+  normalizeOpenUiDocument,
+  proseFromOpenUiReply,
+  splitOpenUiReply,
+} from '../src/services/openui/replyParts.ts'
 import { formatOpenUiFollowup, openUiFieldLabels } from '../src/services/openui/followup.ts'
+import {
+  hasOpenUiPreview,
+  openUiIssue,
+  replyInstructions,
+  replyLibrary,
+} from '../src/services/openui/library.ts'
 
 test('formats OpenUI follow-up data using control labels and readable values', () => {
   const parser = createParser(library.toJSONSchema(), library.root)
@@ -36,6 +46,49 @@ test('formats OpenUI follow-up data using control labels and readable values', (
 const fence = '```'
 const start = fence + 'openui-lang\n'
 const program = 'root = Col([Text("合计"), Slider($count, 1, 10)])\n$count = 2'
+
+test('renders a raw OpenUI document while leaving a fenced code example as Markdown', () => {
+  const result = splitOpenUiReply(program)
+  assert.equal(result[0].type, 'openui')
+  assert.equal(result[0].program, program)
+  assert.equal(proseFromOpenUiReply(program), '')
+  assert.equal(splitOpenUiReply(fence + 'js\n' + program + '\n' + fence)[0].type, 'markdown')
+  assert.equal(splitOpenUiReply(program + 'x'.repeat(65536))[0].tooLarge, true)
+})
+
+test('offers Markdown first and reserves the OpenUI document format for UI answers', () => {
+  const document = replyInstructions()
+  assert.ok(
+    document.startsWith('Choose the answer format before writing. Default to ordinary Markdown')
+  )
+  assert.ok(document.includes('For an OpenUI answer, begin with root = Col(...)'))
+  assert.ok(!document.includes('Your ENTIRE response must be valid openui-lang code'))
+  assert.ok(!document.includes('Answer with a working tool whenever the request involves numbers'))
+  assert.ok(document.includes('Draw with Svg whenever the user would otherwise have to picture it'))
+  assert.ok(document.includes('Example 3: Step-by-step'))
+  assert.ok(!document.includes('## Inline Mode'))
+  assert.ok(!document.includes('HtmlView'))
+  assert.ok(replyInstructions(true).includes('## Inline Mode'))
+  const parser = createParser(replyLibrary.toJSONSchema(), replyLibrary.root)
+  const result = parser.parse(splitOpenUiReply(program)[0].program)
+  assert.equal(result.root.typeName, 'Col')
+  assert.deepEqual(result.meta.errors, [])
+})
+
+test('unwraps only a whole tagged OpenUI program without changing its statements', () => {
+  const wrapped = fence + 'openui\n' + program + '\n' + fence
+  assert.equal(normalizeOpenUiDocument(wrapped), program)
+  assert.equal(normalizeOpenUiDocument(wrapped + '\n\nMore text'), undefined)
+  assert.equal(normalizeOpenUiDocument(fence + 'js\n' + program + '\n' + fence), undefined)
+})
+
+test('keeps renderable nodes while an official streaming parser waits for a forward reference', () => {
+  const parser = createStreamingParser(replyLibrary.toJSONSchema(), replyLibrary.root)
+  const first = 'root = Col([Text("说明"), later])\n'
+  assert.equal(hasOpenUiPreview(parser.set(first, false)), true)
+  assert.equal(openUiIssue(parser.set(first, true)), 'reference')
+  assert.equal(openUiIssue(parser.set(first + 'later = Text("完成")', true)), null)
+})
 
 test('preserves Markdown and citations on both sides of several OpenUI Lang blocks', () => {
   const text =

@@ -6,6 +6,7 @@ import type { ChatModel, CreateMessageRequest } from '../api/types.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
 import { cancelUpload, describeUploadError, uploadAttachment, useUploads } from '../attachments.js'
 import { useSettings } from '../settings.js'
+import { beginOpenUiObservation, finishOpenUiObservation } from '../openui/reliability.js'
 import { appendBranch, getVisibleMessages, normalizeSession, selectVersion } from './branches.js'
 import * as db from './db.js'
 import {
@@ -270,6 +271,7 @@ const createReply = (): AssistantMessage => {
     thinking,
     search,
     openUi: true,
+    openUiFormat: 'document',
     prefix: true,
     status: 'pending',
     blocks: [],
@@ -539,11 +541,24 @@ export const stopReply = (sessionId: string) => getStreamController(sessionId)?.
  * 提交指定会话的最新草稿；null 表示新建会话。
  * 同步接收成功才清空草稿，附件原件由会话接管；保存失败仍通过保存入口重试。
  */
-export const sendMessage = (targetSessionId: string | null) => {
+export const sendMessage = (targetSessionId: string | null) =>
+  submitMessage(
+    targetSessionId,
+    prepareDraftMessage(getDraft(targetSessionId), useUploads.getState().tasks),
+    true
+  )
+
+export const sendOpenUiFollowup = (sessionId: string, text: string) =>
+  get().activeId === sessionId && submitMessage(sessionId, { text, files: [] }, false)
+
+const submitMessage = (
+  targetSessionId: string | null,
+  prepared: ReturnType<typeof prepareDraftMessage>,
+  consumeDraft: boolean
+) => {
   if (get().clearingHistory || !get().ready) {
     return false
   }
-  const prepared = prepareDraftMessage(getDraft(targetSessionId), useUploads.getState().tasks)
   if (!prepared) {
     return false
   }
@@ -604,7 +619,9 @@ export const sendMessage = (targetSessionId: string | null) => {
     ])
   }
   persist(sessionId)
-  clearSentDraft(targetSessionId)
+  if (consumeDraft) {
+    clearSentDraft(targetSessionId)
+  }
   void streamReply(sessionId, reply, { history, question })
   return true
 }
@@ -979,6 +996,9 @@ const waitForRetry = (attempt: number, signal: AbortSignal) =>
  */
 const streamReply = async (sessionId: string, initial: AssistantMessage, request: Request) => {
   const controller = new AbortController()
+  if (initial.openUiFormat === 'document') {
+    beginOpenUiObservation(initial.id)
+  }
   if (!getSession(sessionId)?.title) {
     titleRequests.add(controller)
   }
@@ -1016,11 +1036,16 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         )
         const identity = isEmbedded() ? MYCHU_SYSTEM_PROMPT : ASSISTANT_IDENTITY
         const system = initial.openUi
-          ? identity + '\n\n' + (await import('../openui/library.js')).replyInstructions()
+          ? identity +
+            '\n\n' +
+            (await import('../openui/library.js')).replyInstructions(
+              initial.openUiFormat !== 'document'
+            )
           : identity
         controller.signal.throwIfAborted()
+        const apiKey = useSettings.getState().apiKey ?? ''
         const events = streamMessage(
-          useSettings.getState().apiKey ?? '',
+          apiKey,
           {
             model: initial.model ?? MODEL,
             system,
@@ -1057,6 +1082,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             frame ||= requestAnimationFrame(flush)
           }
         }
+        controller.signal.throwIfAborted()
         reply = settleReply(reply, 'done', Date.now())
         break
       } catch (error) {
@@ -1106,6 +1132,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
       }
     }
   } finally {
+    void finishOpenUiObservation(reply)
     titleRequests.delete(controller)
     streamFlushes.delete(sessionId)
     cancelAnimationFrame(frame)

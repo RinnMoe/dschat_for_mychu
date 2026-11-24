@@ -72,7 +72,7 @@ export type Step = SearchStep | OpenStep | FindStep | ReadLinkStep | ThinkingSte
 export type ReplyView = {
   steps: Step[]
   /** 最后一个思考或工具块之后的正文；markdown 里在引用处插入了 [citation:N] */
-  answer: { markdown: string; text: string } | null
+  answer: { markdown: string; text: string; citationIndexes: number[] } | null
   /** 正文引用可指向的全部来源，按编号排列 */
   sources: Source[]
   /** 搜索到的网页（去重），用于底部汇总与搜索结果列表 */
@@ -161,6 +161,7 @@ const joinTextBlocks = (
 ) => {
   let markdown = ''
   let text = ''
+  const citationIndexes = new Set<number>()
   for (const block of blocks) {
     text += block.text
     const indexes = new Set<number>()
@@ -174,10 +175,11 @@ const joinTextBlocks = (
     markdown += body
     for (const index of indexes) {
       markdown += `[citation:${index}]`
+      citationIndexes.add(index)
     }
     markdown += block.text.slice(body.length)
   }
-  return { markdown, text }
+  return { markdown, text, citationIndexes: [...citationIndexes] }
 }
 
 export const buildReplyView = (reply: AssistantMessage, streaming: boolean): ReplyView => {

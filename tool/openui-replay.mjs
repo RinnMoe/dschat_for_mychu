@@ -61,12 +61,21 @@ const bootstrap = () => {
   window.fetch = (url, options) => {
     if (!String(url).endsWith('/anthropic/v1/messages')) return fetchReal(url, options)
     const { system, tools, messages } = JSON.parse(options.body)
-    const interactive = system.includes('## Inline Mode') && system.includes('@Set')
+    const interactive = system.includes('## Component Signatures') && system.includes('@Set')
+    const inline = system.includes('## Inline Mode')
+    const markdownDefault = system.includes('Default to ordinary Markdown')
     const last = messages.filter((message) => message.role === 'user').at(-1)
     const question = JSON.stringify(last)
+    const followup =
+      typeof last?.content === 'string' && last.content.startsWith('按当前费用继续安排')
     const malformed = question.includes('异常')
     const chart = question.includes('图表')
     const lorentz = question.includes('洛伦兹力')
+    const simpleAnswer = /谷歌的英文是什[么麼]/.test(question)
+      ? ['谷歌的英文是 ', '**Google**。']
+      : /一周有[几幾]天/.test(question)
+        ? ['一周有七天。']
+        : null
     const fence = String.fromCharCode(96).repeat(3)
     const opening = fence + 'openui-lang\n'
     const calculator = [
@@ -107,30 +116,60 @@ const bootstrap = () => {
     if (!tools.every((tool) => tool.type?.startsWith('deepseek_'))) {
       return Promise.resolve(new Response('Unexpected client tool', { status: 422 }))
     }
-    const deltas =
-      interactive && lorentz && !malformed
-        ? [
-            lorentzIntro,
-            opening.slice(0, 9),
-            opening.slice(9) + lorentzLab.slice(0, 8).join('\n') + '\n',
-            lorentzLab.slice(8).join('\n') + '\n' + fence,
-            lorentzOutro,
-          ]
-        : interactive
-          ? [
-              chart ? '按通勤时间比较。\n\n' : '固定费 30 元，每人 12 元。\n\n',
-              opening.slice(0, 9),
-              opening.slice(9) +
-                (malformed ? 'root = Col([MissingComponent(' : program + '\n' + fence),
-              malformed
-                ? ''
-                : chart
-                  ? '\n\n示例中地铁快 16 分钟。'
-                  : '\n\n确认参与人数后再安排预算。',
-            ]
-          : lorentz
-            ? [lorentzIntro, lorentzOutro.trimStart()]
-            : ['一周有七天。']
+    const fullProgram = lorentz
+      ? [
+          lorentzLab[0]
+            .replace('Text("粒子向右运动', 'intro, formula, Text("粒子向右运动')
+            .replace('reset])', 'reset, conclusion])'),
+          'intro = Text("同学，磁力垂直于速度，只改变运动方向。有电场时，还要加上电场力。")',
+          `formula = Math(${JSON.stringify(String.raw`\vec F_B = q\,\vec v \times \vec B,\quad |F_B| = |q|vB\sin\theta`)})`,
+          ...lorentzLab.slice(1),
+          'conclusion = Text("右手四指从速度转向磁场，拇指指向正电荷的受力方向。负电荷方向相反。实验取电荷量绝对值为 1 μC。夹角从 90° 调到 30° 时，磁力减半。")',
+        ].join('\n')
+      : program
+    const deltas = followup
+      ? ['已按当前控件值继续安排。']
+      : simpleAnswer && (!interactive || markdownDefault)
+        ? simpleAnswer
+        : interactive && !inline
+          ? malformed
+            ? [
+                'root = Col([',
+                question.includes('保留故障') ? 'Text("可用说明"), missing])' : 'MissingComponent(',
+              ]
+            : simpleAnswer
+              ? [`root = Col([Title("简短问答"), Text(${JSON.stringify(simpleAnswer.join(''))})])`]
+              : question.includes('围栏')
+                ? [
+                    fence + 'openui\n',
+                    fullProgram.slice(0, 280),
+                    fullProgram.slice(280),
+                    '\n' + fence,
+                  ]
+                : [fullProgram.slice(0, 8), fullProgram.slice(8, 280), fullProgram.slice(280)]
+          : interactive && lorentz && !malformed
+            ? [
+                lorentzIntro,
+                opening.slice(0, 9),
+                opening.slice(9) + lorentzLab.slice(0, 8).join('\n') + '\n',
+                lorentzLab.slice(8).join('\n') + '\n' + fence,
+                lorentzOutro,
+              ]
+            : interactive
+              ? [
+                  chart ? '按通勤时间比较。\n\n' : '固定费 30 元，每人 12 元。\n\n',
+                  opening.slice(0, 9),
+                  opening.slice(9) +
+                    (malformed ? 'root = Col([MissingComponent(' : program + '\n' + fence),
+                  malformed
+                    ? ''
+                    : chart
+                      ? '\n\n示例中地铁快 16 分钟。'
+                      : '\n\n确认参与人数后再安排预算。',
+                ]
+              : lorentz
+                ? [lorentzIntro, lorentzOutro.trimStart()]
+                : ['一周有七天。']
     const events = [
       { type: 'message_start', message: { id: 'mock', content: [] } },
       { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },

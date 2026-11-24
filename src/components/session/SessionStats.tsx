@@ -2,6 +2,7 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } 
 import { useTranslate } from '../../i18n/index.js'
 import { computeConversationStats, type ConversationStats } from '../../services/chat/stats.js'
 import type { Session } from '../../services/chat/types.js'
+import { useOpenUiReliability } from '../../services/openui/reliability.js'
 import { useSettings, type Locale } from '../../services/settings.js'
 import { Modal } from '../base/Modal.js'
 import styles from './SessionStats.module.css'
@@ -104,6 +105,41 @@ const ContextGauge = ({ stats, format, detailed = false }: PanelProps & { detail
   )
 }
 
+const OpenUiReliability = ({ format }: Pick<PanelProps, 'format'>) => {
+  const t = useTranslate()
+  const stats = useOpenUiReliability()
+  const issues = [
+    ['openUiIssueStructure', stats.structure],
+    ['openUiIssueIncomplete', stats.incomplete],
+    ['openUiIssueReference', stats.reference],
+    ['openUiIssueSchema', stats.schema],
+    ['openUiIssueTool', stats.tool],
+    ['openUiIssueSize', stats.size],
+  ] as const
+  const errors = issues
+    .filter(([, count]) => count > 0)
+    .map(([key, count]) => `${t(key)} ${format.number(count)}`)
+
+  return (
+    <section className={styles.contextCard} aria-label={t('openUiReliability')}>
+      <div className={styles.cardHeading}>
+        <h3>{t('openUiReliability')}</h3>
+        <span className={styles.gaugeCaption}>{t('openUiReliabilityScope')}</span>
+      </div>
+      <p className={styles.note}>{t('openUiReliabilityResults', stats)}</p>
+      {stats.previews > 0 ? (
+        <p className={styles.note}>
+          {t('openUiReliabilityPreview', {
+            count: stats.previews,
+            ms: Math.round(stats.previewMs / stats.previews),
+          })}
+        </p>
+      ) : null}
+      {errors.length > 0 ? <p className={styles.note}>{errors.join(' · ')}</p> : null}
+    </section>
+  )
+}
+
 const OverviewPanel = ({ stats, format }: PanelProps) => {
   const t = useTranslate()
   return (
@@ -133,6 +169,7 @@ const OverviewPanel = ({ stats, format }: PanelProps) => {
         )}
       </dl>
       <ContextGauge stats={stats} format={format} />
+      <OpenUiReliability format={format} />
     </>
   )
 }

@@ -106,6 +106,8 @@ export type AssistantMessage = MessageBranch & {
   search?: boolean
   /** This turn was generated with the OpenUI Lang protocol. */
   openUi?: boolean
+  /** OpenUI document format when a UI is needed. Older replies used inline Markdown fences. */
+  openUiFormat?: 'document'
   openUiState?: Record<number, Record<string, unknown>>
   /** 本轮请求的系统信息快照；各回答版本独立保存，续写沿用。历史消息中缺省的快照保持为空。 */
   latestReminder?: string

@@ -6,11 +6,35 @@ type ReplyPart =
 
 const maxBlocks = 3
 const maxProgramLength = 32768
-const opening = /^ {0,3}(`{3,}|~{3,})openui-lang[ \t]*$/
+const maxDocumentLength = 65536
+const opening = /^ {0,3}(`{3,}|~{3,})openui(?:-lang)?[ \t]*$/
 const closing = /^ {0,3}(`{3,}|~{3,})[ \t]*$/
 
+export const isOpenUiDocument = (text: string) => /^\s*root[ \t]*=[ \t]*[A-Z]\w*[ \t]*\(/.test(text)
+
+/** Unwrap a fenced document without changing any of the model's statements. */
+export const normalizeOpenUiDocument = (text: string): string | undefined => {
+  if (isOpenUiDocument(text)) {
+    return text
+  }
+  if (!opening.test(text.trimStart().split(/\r?\n/, 1)[0])) {
+    return undefined
+  }
+  const [code, extra] = fromMarkdown(text).children
+  return !extra &&
+    code?.type === 'code' &&
+    (code.lang === 'openui' || code.lang === 'openui-lang') &&
+    isOpenUiDocument(code.value)
+    ? code.value
+    : undefined
+}
+
 export const splitOpenUiReply = (text: string): ReplyPart[] => {
-  if (!text.includes('openui-lang')) {
+  if (isOpenUiDocument(text)) {
+    const tooLarge = text.length > maxDocumentLength
+    return [{ type: 'openui', offset: 0, program: tooLarge ? '' : text, closed: true, tooLarge }]
+  }
+  if (!text.includes('openui')) {
     return [{ type: 'markdown', text, offset: 0 }]
   }
 
@@ -18,7 +42,11 @@ export const splitOpenUiReply = (text: string): ReplyPart[] => {
   let cursor = 0
   let count = 0
   for (const node of fromMarkdown(text).children) {
-    if (node.type !== 'code' || node.lang !== 'openui-lang' || !node.position) {
+    if (
+      node.type !== 'code' ||
+      (node.lang !== 'openui-lang' && node.lang !== 'openui') ||
+      !node.position
+    ) {
       continue
     }
     const { start, end } = node.position
