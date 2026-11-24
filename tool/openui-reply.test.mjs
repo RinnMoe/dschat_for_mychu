@@ -1,6 +1,37 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { library } from '@openuidev/intelligent-ui-library'
+import { createParser } from '@openuidev/react-lang'
 import { proseFromOpenUiReply, splitOpenUiReply } from '../src/services/openui/replyParts.ts'
+import { formatOpenUiFollowup, openUiFieldLabels } from '../src/services/openui/followup.ts'
+
+test('formats OpenUI follow-up data using control labels and readable values', () => {
+  const parser = createParser(library.toJSONSchema(), library.root)
+  const { root } = parser.parse(
+    [
+      'root = Col([Slider($qty, 1, 12, 1, "人数"), reminder])',
+      '$qty = 4',
+      '$note = false',
+      'reminder = Checkbox($note, "提醒")',
+    ].join('\n')
+  )
+  const fields = openUiFieldLabels(root)
+  const labels = { yes: '是', no: '否', separator: '：', join: '、' }
+  assert.equal(
+    formatOpenUiFollowup(
+      '按当前费用继续安排',
+      {
+        $qty: 4,
+        reminder: { value: false, componentType: 'Checkbox' },
+        blank: '',
+      },
+      fields,
+      labels
+    ),
+    '按当前费用继续安排\n人数：4、提醒：否'
+  )
+  assert.equal(formatOpenUiFollowup('继续安排', {}, fields, labels), '继续安排')
+})
 
 const fence = '```'
 const start = fence + 'openui-lang\n'

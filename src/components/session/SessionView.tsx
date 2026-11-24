@@ -10,7 +10,7 @@ import { MobileHeader } from './MobileHeader.js'
 import { SessionStats } from './SessionStats.js'
 import styles from './SessionView.module.css'
 
-/** 会话页：标题栏（移动端为顶栏）+ 消息列表，输入框吸底 */
+/** 会话页：操作栏、消息列表与吸底输入框。 */
 export const SessionView = ({
   session,
   streaming,
@@ -23,13 +23,15 @@ export const SessionView = ({
   const t = useTranslate()
   const isMobile = useIsMobile()
   const composerRef = useRef<HTMLDivElement>(null)
-  const title = session.title || t('untitledChat')
-  const floatingHeader = isMobile && usesMyChuLayout()
+  const myChuLayout = usesMyChuLayout()
+  const title = myChuLayout ? undefined : session.title || t('untitledChat')
   const header = isMobile ? (
-    <MobileHeader title={title} />
+    <MobileHeader title={title} showNewChat />
   ) : (
     <div className={styles.header}>
-      <div className={clsx(styles.title, siderCollapsed && styles.withCollapsedSider)}>{title}</div>
+      {title !== undefined && (
+        <div className={clsx(styles.title, siderCollapsed && styles.withCollapsedSider)}>{title}</div>
+      )}
     </div>
   )
   return (
@@ -38,7 +40,7 @@ export const SessionView = ({
         session={session}
         streaming={streaming}
         composerRef={composerRef}
-        header={floatingHeader ? header : <div className={styles.headerSurface}>{header}</div>}
+        header={myChuLayout ? header : <div className={styles.headerSurface}>{header}</div>}
         footer={
           <div className={styles.inputContainer}>
             <ChatInput sessionId={session.id} composerRef={composerRef} />

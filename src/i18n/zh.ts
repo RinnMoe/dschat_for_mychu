@@ -1,5 +1,5 @@
 export const zh = {
-  welcomeMessageChat250808: '今天想问 Yui 什么？',
+  welcomeMessageChat250808: '今天有什么可以帮到你？',
   contentCaveat: '内容由 AI 生成，请仔细甄别',
   expandSiderbarButton: '打开边栏',
   collapseSiderbarButton: '收起边栏',
@@ -36,6 +36,10 @@ export const zh = {
   openUiUnavailable: '互动内容暂时无法显示。',
   openUiGenerating: '正在生成互动内容…',
   openUiDraftReady: '已填入输入框',
+  openUiValueYes: '是',
+  openUiValueNo: '否',
+  openUiValueSeparator: '：',
+  openUiValueJoin: '、',
   openUiActionFailed: '无法完成此操作，请重试。',
   openUiCopied: '已复制',
   openUiOpenLink: '打开 {host}',

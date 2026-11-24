@@ -25,6 +25,37 @@ const bootstrap = () => {
       theme: query.get('theme') === 'dark' ? 'dark' : 'light',
       themeSeed: '#305D85',
     }
+    const bridge = new EventTarget()
+    bridge.postMessage = (data) => {
+      const { id, method, params } = JSON.parse(data)
+      let response
+      switch (method) {
+        case 'balance.get':
+          response = { id, ok: true, result: { totalBalance: '28.60' } }
+          break
+        case 'host.openDeepSeekSettings':
+          response = { id, ok: true, result: false }
+          break
+        case 'files.save': {
+          // Keep exports downloadable in a browser without a native file picker.
+          const bytes = Uint8Array.from(atob(params.base64), (character) => character.charCodeAt(0))
+          const url = URL.createObjectURL(new Blob([bytes], { type: params.mime }))
+          const link = document.createElement('a')
+          link.href = url
+          link.download = params.name
+          link.click()
+          setTimeout(() => URL.revokeObjectURL(url), 1000)
+          response = { id, ok: true, result: true }
+          break
+        }
+        default:
+          response = { id, ok: false, error: { code: 'replay_unsupported_method' } }
+      }
+      queueMicrotask(() => {
+        bridge.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(response) }))
+      })
+    }
+    window.MyCHUBridge ??= bridge
   }
   const fetchReal = window.fetch
   window.fetch = (url, options) => {
@@ -35,6 +66,7 @@ const bootstrap = () => {
     const question = JSON.stringify(last)
     const malformed = question.includes('异常')
     const chart = question.includes('图表')
+    const lorentz = question.includes('洛伦兹力')
     const fence = String.fromCharCode(96).repeat(3)
     const opening = fence + 'openui-lang\n'
     const calculator = [
@@ -45,6 +77,28 @@ const bootstrap = () => {
     const comparison = [
       'root = Col([Title("交通方式"), Icon("train-front"), Table(["方式", "分钟"], [["公交", 48], ["地铁", 32]]), Chart("bar", [{option:"公交",minutes:48},{option:"地铁",minutes:32}], "option", ["minutes"])])',
     ].join('\n')
+    const lorentzLab = [
+      'root = Col([Title("洛伦兹力实验"), Text("粒子向右运动，磁场方向从速度方向逆时针量起。"), Text("电荷符号"), charge, Text("速度与磁场的夹角"), angle, speed, field, result, plot, reset])',
+      '$charge = "positive"',
+      '$angle = "90"',
+      '$speed = 3',
+      '$field = 2',
+      'charge = SegmentedControl($charge, [{value: "positive", label: "正电荷"}, {value: "negative", label: "负电荷"}], true)',
+      'angle = SegmentedControl($angle, [{value: "0", label: "0°"}, {value: "30", label: "30°"}, {value: "90", label: "90°"}, {value: "180", label: "180°"}], true)',
+      'speed = Slider($speed, 0, 6, 1, "速度", " m/s")',
+      'field = Slider($field, 0, 3, 0.5, "磁感应强度", " T")',
+      'peak = $speed * $field',
+      'fraction = $angle == "90" ? 1 : ($angle == "30" ? 0.5 : 0)',
+      'force = peak * fraction',
+      'direction = force == 0 ? "无磁力" : ($charge == "positive" ? "⊙ 垂直纸面向外" : "⊗ 垂直纸面向内")',
+      'result = Card([Text("磁力大小"), Text(force + " μN", "lg"), Text(direction)], "soft")',
+      'plot = Chart("bar", [{angle: "0°", "磁力（μN）": 0}, {angle: "30°", "磁力（μN）": peak * 0.5}, {angle: "90°", "磁力（μN）": peak}, {angle: "180°", "磁力（μN）": 0}], "angle", ["磁力（μN）"], "number", false, 168)',
+      'reset = Button("恢复初始值", @Reset($charge, $angle, $speed, $field), "outline")',
+    ]
+    const lorentzIntro =
+      '同学，先看洛伦兹力的磁场部分。带电粒子在磁场中运动时，磁力为 $\\vec F_B = q\\,\\vec v \\times \\vec B$，大小为 $|q|vB\\sin\\theta$。磁力垂直于速度，只改变运动方向。有电场时，总洛伦兹力还要加上电场力 $q\\vec E$。\n\n'
+    const lorentzOutro =
+      '\n\n判断方向时，右手四指从 $\\vec v$ 转向 $\\vec B$，拇指指向正电荷的受力方向。换成负电荷，方向反过来。实验取 $|q| = 1\\,\\mu\\mathrm{C}$。试着把夹角从 90° 切到 30°，磁力会减半。角度为 0° 或 180° 时，磁力为零。'
     const program = chart ? comparison : calculator
     document.documentElement.dataset.replayPrompt = interactive ? 'openui' : 'markdown'
     document.documentElement.dataset.replayRequests = String(
@@ -53,14 +107,30 @@ const bootstrap = () => {
     if (!tools.every((tool) => tool.type?.startsWith('deepseek_'))) {
       return Promise.resolve(new Response('Unexpected client tool', { status: 422 }))
     }
-    const deltas = interactive
-      ? [
-          chart ? '按通勤时间比较。\n\n' : '固定费 30 元，每人 12 元。\n\n',
-          opening.slice(0, 9),
-          opening.slice(9) + (malformed ? 'root = Col([MissingComponent(' : program + '\n' + fence),
-          malformed ? '' : chart ? '\n\n示例中地铁快 16 分钟。' : '\n\n确认参与人数后再安排预算。',
-        ]
-      : ['一周有七天。']
+    const deltas =
+      interactive && lorentz && !malformed
+        ? [
+            lorentzIntro,
+            opening.slice(0, 9),
+            opening.slice(9) + lorentzLab.slice(0, 8).join('\n') + '\n',
+            lorentzLab.slice(8).join('\n') + '\n' + fence,
+            lorentzOutro,
+          ]
+        : interactive
+          ? [
+              chart ? '按通勤时间比较。\n\n' : '固定费 30 元，每人 12 元。\n\n',
+              opening.slice(0, 9),
+              opening.slice(9) +
+                (malformed ? 'root = Col([MissingComponent(' : program + '\n' + fence),
+              malformed
+                ? ''
+                : chart
+                  ? '\n\n示例中地铁快 16 分钟。'
+                  : '\n\n确认参与人数后再安排预算。',
+            ]
+          : lorentz
+            ? [lorentzIntro, lorentzOutro.trimStart()]
+            : ['一周有七天。']
     const events = [
       { type: 'message_start', message: { id: 'mock', content: [] } },
       { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
@@ -70,7 +140,13 @@ const bootstrap = () => {
         delta: { type: 'text_delta', text },
       })),
       { type: 'content_block_stop', index: 0 },
-      { type: 'message_delta', delta: { stop_reason: 'end_turn', title: '工作坊费用回放' } },
+      {
+        type: 'message_delta',
+        delta: {
+          stop_reason: 'end_turn',
+          title: lorentz ? '讲解洛伦兹力 · 互动回放' : '工作坊费用回放',
+        },
+      },
       { type: 'message_stop' },
     ]
     const encoder = new TextEncoder()

@@ -30,11 +30,10 @@ import { SessionItem } from './SessionItem.js'
 import { SidebarSearchResults } from './SidebarSearch.js'
 import styles from './Sider.module.css'
 
-/** 展开的侧边栏：名称与收起按钮、开启新对话、按时间分组的会话列表、底部设置；移动端放在抽屉里，收起按钮关闭抽屉 */
+/** 会话侧栏在移动端显示为抽屉。 */
 export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const t = useTranslate()
   const myChuLayout = usesMyChuLayout()
-  const appName = t('aiAssistantName')
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
   const [now, setNow] = useState(Date.now)
@@ -128,20 +127,18 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   return (
     <div className={clsx(styles.sider, mobile && styles.mobile)}>
       <div className={styles.top}>
-        <div className={styles.titleArea}>
-          <div className={styles.brandRow}>
-            <div className={styles.appName}>{appName}</div>
-            {balance !== null ? (
-              <button
-                type="button"
-                className={styles.balance}
-                aria-label={balanceHidden ? '显示余额' : '隐藏余额'}
-                onClick={() => setBalanceHidden((value) => !value)}
-              >
-                {balanceHidden ? '￥***' : `￥${balance}`}
-              </button>
-            ) : null}
-          </div>
+        <div className={styles.topContent}>
+          {balance !== null ? (
+            <button
+              type="button"
+              className={styles.balance}
+              aria-label={balanceHidden ? '显示余额' : '隐藏余额'}
+              onClick={() => setBalanceHidden((value) => !value)}
+            >
+              <span className={styles.balanceCurrency}>￥</span>
+              <span>{balanceHidden ? '***' : balance}</span>
+            </button>
+          ) : null}
           {searching || searchClosing ? (
             <div
               className={styles.searchBox}

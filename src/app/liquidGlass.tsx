@@ -8,8 +8,11 @@ const positionGlassLight = ({
   currentTarget,
   clientX,
   clientY,
-}: PointerEvent<HTMLButtonElement>) => {
-  if (!document.body.hasAttribute('data-mychu-glass') || currentTarget.disabled) {
+}: PointerEvent<HTMLElement>) => {
+  if (
+    !document.body.hasAttribute('data-mychu-glass') ||
+    (currentTarget instanceof HTMLButtonElement && currentTarget.disabled)
+  ) {
     return
   }
   const { left, top, width, height } = currentTarget.getBoundingClientRect()
@@ -18,7 +21,7 @@ const positionGlassLight = ({
   currentTarget.style.setProperty('--glass-pointer-position', `${x}% ${y}%`)
 }
 
-const resetGlassLight = ({ currentTarget }: PointerEvent<HTMLButtonElement>) => {
+const resetGlassLight = ({ currentTarget }: PointerEvent<HTMLElement>) => {
   currentTarget.style.removeProperty('--glass-pointer-position')
 }
 
@@ -28,7 +31,7 @@ export const glassLensProps = {
   onPointerMove: positionGlassLight,
   onPointerLeave: resetGlassLight,
   onPointerCancel: resetGlassLight,
-  onPointerUp: (event: PointerEvent<HTMLButtonElement>) => {
+  onPointerUp: (event: PointerEvent<HTMLElement>) => {
     if (event.pointerType !== 'mouse') {
       resetGlassLight(event)
     }

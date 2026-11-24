@@ -6,6 +6,128 @@
   overflow-wrap: anywhere;
 }
 
+/* OpenUI's filled controls use the ink token even when the base accent is set. */
+.region
+  :global(
+    .openui-intelligent-button--variant-solid:not(
+      .openui-intelligent-button--color-danger,
+      .openui-intelligent-button--color-success
+    )
+  ),
+.region :global(.openui-intelligent-icon-button--variant-solid) {
+  --openui-intelligent-ink: var(--md-sys-color-primary);
+  --openui-intelligent-on-ink: var(--md-sys-color-on-primary);
+  --openui-intelligent-ink-hover: color-mix(
+    in srgb,
+    var(--md-sys-color-primary),
+    var(--md-sys-color-on-primary) 8%
+  );
+  --openui-interactive-accent-pressed: color-mix(
+    in srgb,
+    var(--md-sys-color-primary),
+    var(--md-sys-color-on-primary) 12%
+  );
+}
+
+.region :global(.openui-check-box-item[data-state='checked']),
+.region :global(.openui-radio-item[data-state='checked']) {
+  --openui-intelligent-ink: var(--md-sys-color-primary);
+  --openui-intelligent-on-ink: var(--md-sys-color-on-primary);
+}
+
+.region
+  :global(
+    .openui-intelligent-segmented-control-option.openui-intelligent-button.openui-button[aria-checked='true']
+  ) {
+  --_openui-intelligent-segment-fill: var(--md-sys-color-secondary-container);
+  --openui-intelligent-ink: var(--md-sys-color-on-secondary-container);
+  box-shadow: none;
+}
+
+.region
+  :global(
+    .openui-intelligent-segmented-control-option.openui-intelligent-button.openui-button:active:not(
+      :disabled
+    )
+  ) {
+  background-color: color-mix(
+    in srgb,
+    var(--md-sys-color-primary) 12%,
+    var(--_openui-intelligent-segment-fill, transparent)
+  );
+}
+
+.region :global(.openui-intelligent-radio-group-option[data-selected]) {
+  border-color: var(--md-sys-color-primary);
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary-container);
+}
+
+.region :global(.openui-intelligent-icon-button) {
+  transition-property: background-color, border-color, color, box-shadow;
+}
+
+/* Draw focus inside each control so scrollable replies and pill groups do not clip it. */
+.region
+  :global(
+    :is(
+      .openui-intelligent-button.openui-button,
+      .openui-intelligent-icon-button.openui-icon-button,
+      .openui-intelligent-pressable,
+      .openui-intelligent-flashcard,
+      .openui-intelligent-link,
+      .openui-option-cards-card,
+      .openui-select-trigger,
+      .openui-tabs-trigger,
+      .openui-check-box-item,
+      .openui-radio-item
+    ):focus-visible
+  ),
+.region :global(.openui-intelligent-radio-group-option:has(:focus-visible)),
+.region :global(:is(.openui-input, .openui-text-area):focus-within) {
+  outline: 2px solid var(--openui-intelligent-focus);
+  outline-offset: -2px;
+}
+
+.region
+  :global(
+    :is(
+      .openui-intelligent-button--variant-solid.openui-button,
+      .openui-intelligent-icon-button--variant-solid.openui-icon-button,
+      .openui-check-box-item[data-state='checked']
+    ):focus-visible
+  ) {
+  outline-color: var(--openui-text-accent-primary);
+  outline-offset: -3px;
+}
+
+.region :global(:is(.openui-input, .openui-text-area):focus-within) {
+  box-shadow: none;
+}
+
+.region :global(:is(.openui-input, .openui-text-area)[aria-invalid='true']:focus-within) {
+  outline-color: var(--md-sys-color-error);
+}
+
+.region :global(.openui-intelligent-slider-range:is(:active, :focus-visible)) {
+  outline: none;
+}
+
+.region :global(.openui-intelligent-slider-range:is(:active, :focus-visible))::-webkit-slider-thumb {
+  box-shadow: inset 0 0 0 2px var(--md-sys-color-on-primary);
+}
+
+.region :global(.openui-intelligent-slider-range:is(:active, :focus-visible))::-moz-range-thumb {
+  box-shadow: inset 0 0 0 2px var(--md-sys-color-on-primary);
+}
+
+@media (forced-colors: active) {
+  .region :global(.openui-intelligent-slider-range:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
 .notice {
   color: var(--dsw-alias-label-secondary);
 }

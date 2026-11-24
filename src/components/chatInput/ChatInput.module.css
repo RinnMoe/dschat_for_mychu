@@ -23,9 +23,12 @@
 
 .floating {
   outline: 1px solid var(--dsw-alias-border-l1);
-  background: var(--glass-composer-fill, var(--dsw-specific-input-major));
-  -webkit-backdrop-filter: var(--glass-composer-filter, none);
-  backdrop-filter: var(--glass-composer-filter, none);
+}
+
+.wrapper:has(.textarea:focus-visible) {
+  outline: 2px solid var(--dsw-alias-brand-text);
+  outline-color: color-mix(in srgb, var(--dsw-alias-brand-text) 80%, var(--dsw-specific-input-major));
+  outline-offset: -2px;
 }
 
 .attachments {
@@ -195,9 +198,7 @@
   caret-color: var(--dsw-alias-brand-text);
 
   &:focus-visible {
-    outline: 2px solid var(--dsw-alias-brand-text);
-    outline-offset: -2px;
-    border-radius: 16px;
+    outline: none;
   }
 
   &::placeholder {

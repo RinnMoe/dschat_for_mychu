@@ -1,24 +1,41 @@
 import { ThemeProvider, type Theme } from '@openuidev/intelligent-ui-library'
 import { BuiltinActionType, Renderer, type ActionEvent } from '@openuidev/react-lang'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTheme } from '../../app/theme.js'
 import { useTranslate } from '../../i18n/index.js'
 import { replyLibrary } from '../../services/openui/library.js'
+import { formatOpenUiFollowup, openUiFieldLabels } from '../../services/openui/followup.js'
 import { getDraft, setDraftText } from '../../services/chat/drafts.js'
 import { saveOpenUiState, useChatStore } from '../../services/chat/store.js'
 import { showToast } from '../base/toastState.js'
 import styles from './OpenUiRegion.module.css'
 
+const primary = 'var(--md-sys-color-primary)'
+const onPrimary = 'var(--md-sys-color-on-primary)'
+const hover = `color-mix(in srgb, ${primary}, ${onPrimary} 8%)`
+const pressed = `color-mix(in srgb, ${primary}, ${onPrimary} 12%)`
+
 const theme: Theme = {
+  foreground: 'var(--md-sys-color-surface)',
+  popoverBackground: 'var(--md-sys-color-surface-container-high)',
+  textNeutralPrimary: 'var(--md-sys-color-on-surface)',
+  textNeutralSecondary: 'var(--md-sys-color-on-surface-variant)',
+  textNeutralLink: primary,
+  textAccentPrimary: onPrimary,
+  interactiveAccentDefault: primary,
+  interactiveAccentHover: hover,
+  interactiveAccentPressed: pressed,
+  borderInteractiveSelected: primary,
   intelligentFont: 'var(--dsw-font-family)',
   intelligentCanvas: 'var(--dsw-alias-bg-base)',
   intelligentSurface: 'var(--dsw-alias-bg-layer-2)',
   intelligentInk: 'var(--dsw-alias-label-primary)',
   intelligentMuted: 'var(--dsw-alias-label-secondary)',
   intelligentBorder: 'var(--dsw-alias-border-l2)',
-  intelligentFocus: 'var(--dsw-alias-brand-primary)',
-  intelligentRangeThumb: 'var(--dsw-alias-brand-primary)',
-  intelligentChart1: 'var(--dsw-alias-brand-primary)',
+  intelligentFocus: primary,
+  intelligentRangeTrack: 'var(--md-sys-color-secondary-container)',
+  intelligentRangeThumb: primary,
+  intelligentChart1: primary,
 }
 
 const readLink = (value: unknown) => {
@@ -53,6 +70,7 @@ export function OpenUiRegion({
   const [error, setError] = useState(false)
   const [link, setLink] = useState<URL | null>(null)
   const [initialState] = useState(savedState)
+  const fieldLabels = useRef(new Map<string, string>())
   const fallback = (
     <p role="status" className={styles.notice}>
       {t('openUiUnavailable')}
@@ -68,8 +86,15 @@ export function OpenUiRegion({
       if (!followup) {
         return
       }
-      const values = JSON.stringify(event.formState ?? {})
-      const prompt = values === '{}' ? followup : followup + '\n\n' + values
+      const formState = event.formName
+        ? (event.formState?.[event.formName] ?? event.formState)
+        : event.formState
+      const prompt = formatOpenUiFollowup(followup, formState, fieldLabels.current, {
+        yes: t('openUiValueYes'),
+        no: t('openUiValueNo'),
+        separator: t('openUiValueSeparator'),
+        join: t('openUiValueJoin'),
+      })
       if (prompt.length > 8000) {
         showToast(t('openUiActionFailed'))
         return
@@ -118,6 +143,7 @@ export function OpenUiRegion({
             onAction={act}
             onParseResult={(result) => {
               if (!streaming && result) {
+                fieldLabels.current = openUiFieldLabels(result.root)
                 setError(
                   (!result.root && !result.rootExpression) ||
                     result.meta.incomplete ||

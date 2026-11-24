@@ -64,6 +64,7 @@ export const Select = <T extends string>({
             <div
               ref={floatingRef}
               className={styles.menu}
+              data-glass-surface=""
               style={position ?? undefined}
               role="listbox"
               aria-label={ariaLabel}

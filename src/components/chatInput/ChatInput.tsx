@@ -158,6 +158,7 @@ const Input = ({ sessionId, composerRef }: ChatInputProps) => {
       <div
         ref={composerRef}
         className={clsx(styles.wrapper, sessionId !== null && styles.floating)}
+        data-glass-surface=""
         onClick={(event) => {
           if (event.target === event.currentTarget) {
             textareaRef.current?.focus({ preventScroll: true })

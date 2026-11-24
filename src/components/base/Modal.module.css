@@ -7,7 +7,8 @@
   align-items: center;
   justify-content: center;
   background-color: rgba(0, 0, 0, var(--overlay-opacity));
-  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: var(--glass-dialog-scrim-filter, none);
+  backdrop-filter: var(--glass-dialog-scrim-filter, none);
   animation: modal-overlay-in 160ms ease both;
 
   [data-ds-dark-theme] & {
@@ -29,9 +30,7 @@
   background-color: var(--dsw-alias-bg-layer-2);
   box-shadow:
     inset 0 0 0 1px var(--dsw-alias-border-inverted),
-    0 0 1px 0 rgba(0, 0, 0, 0.2),
-    0 0 4px 0 rgba(0, 0, 0, 0.02),
-    0 12px 32px 0 rgba(0, 0, 0, 0.08);
+    var(--dsw-shadow-lv3);
   animation: modal-content-in 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 

@@ -22,7 +22,7 @@
   flex-shrink: 0;
 }
 
-.titleArea {
+.topContent {
   position: relative;
   display: flex;
   flex: 1;
@@ -93,25 +93,18 @@
   gap: 2px;
 }
 
-.brandRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  width: 100%;
-}
-
 .balance {
+  position: relative;
   flex-shrink: 0;
   min-width: 72px;
-  padding: 2px 6px;
+  padding: 2px 20px;
   text-align: center;
-  font-variant-numeric: tabular-nums;
   border: 0;
   border-radius: 8px;
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-secondary);
   font: inherit;
+  font-variant-numeric: tabular-nums;
   font-size: 12px;
   line-height: 20px;
   cursor: pointer;
@@ -121,18 +114,10 @@
   }
 }
 
-.appName {
-  min-width: 0;
-  width: auto;
-  flex: 0 1 auto;
-  padding-left: 4px;
-  overflow: hidden;
-  font-size: 20px;
-  line-height: 22px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--dsw-alias-brand-primary);
+.balanceCurrency {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 6px;
 }
 
 .newChat {

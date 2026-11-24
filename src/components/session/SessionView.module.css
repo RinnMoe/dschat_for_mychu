@@ -6,24 +6,8 @@
 }
 
 .headerSurface {
-  position: relative;
-  isolation: isolate;
+  background: var(--dsw-alias-bg-layer-2);
   pointer-events: auto;
-
-  &::before {
-    --bar-mask: linear-gradient(#000 calc(100% - var(--glass-bar-fade, 0px)), transparent);
-    content: '';
-    position: absolute;
-    inset: 0;
-    inset-block-end: calc(0px - var(--glass-bar-fade, 0px));
-    z-index: -1;
-    background: var(--glass-bar-fill, var(--dsw-alias-bg-layer-2));
-    -webkit-backdrop-filter: var(--glass-bar-filter, none);
-    backdrop-filter: var(--glass-bar-filter, none);
-    -webkit-mask-image: var(--bar-mask);
-    mask-image: var(--bar-mask);
-    pointer-events: none;
-  }
 }
 
 .header {

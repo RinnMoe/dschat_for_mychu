@@ -6,14 +6,13 @@
   flex-direction: column;
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  scroll-padding-block-start: calc(var(--message-header-height, 0px) + var(--glass-bar-fade, 0px));
+  scroll-padding-block-start: var(--message-header-height, 0px);
   scrollbar-gutter: stable both-edges;
   scrollbar-color: var(--scroll-color) transparent;
 }
 
 @media not all and (min-width: 768px) {
   .container {
-    scroll-padding-block-start: var(--message-header-height, 0px);
     scrollbar-gutter: auto;
   }
 }

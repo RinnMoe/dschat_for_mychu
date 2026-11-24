@@ -1,7 +1,7 @@
 import type { zh } from './zh.js'
 
 export const en = {
-  welcomeMessageChat250808: 'What would you like to ask Yui?',
+  welcomeMessageChat250808: 'How can I help you?',
   contentCaveat: 'AI-generated, for reference only',
   expandSiderbarButton: 'Open sidebar',
   collapseSiderbarButton: 'Close sidebar',
@@ -40,6 +40,10 @@ export const en = {
   openUiUnavailable: 'Interactive content is unavailable.',
   openUiGenerating: 'Creating interactive content…',
   openUiDraftReady: 'Added to the composer',
+  openUiValueYes: 'Yes',
+  openUiValueNo: 'No',
+  openUiValueSeparator: ': ',
+  openUiValueJoin: ', ',
   openUiActionFailed: 'Could not complete this action. Try again.',
   openUiCopied: 'Copied',
   openUiOpenLink: 'Open {host}',

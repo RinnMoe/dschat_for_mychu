@@ -43,6 +43,12 @@
   display: none;
   flex-shrink: 0;
   margin-left: 4px;
+
+  /* The floating menu still needs the trigger after the pointer leaves the row. */
+  &:focus-within,
+  &:has(button[aria-expanded='true']) {
+    display: flex;
+  }
 }
 
 .renameInput {

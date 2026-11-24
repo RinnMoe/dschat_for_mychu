@@ -8,12 +8,10 @@
   box-sizing: border-box;
   min-width: 124px;
   padding: 4px;
+  border: 1px solid var(--dsw-alias-border-inverted);
   border-radius: 12px;
   background-color: var(--dsw-specific-menu);
-  box-shadow:
-    0 0 1px rgba(0, 0, 0, 0.2),
-    0 0 4px rgba(0, 0, 0, 0.02),
-    0 12px 32px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--dsw-shadow-lv3);
   transform-origin: top left;
   animation: menu-in 120ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
@@ -35,16 +33,26 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
   padding: 8px 10px;
+  border: 0;
   border-radius: 8px;
+  background: transparent;
+  font: inherit;
   font-size: 14px;
   line-height: 24px;
+  text-align: start;
   color: var(--dsw-alias-label-primary);
   cursor: pointer;
   user-select: none;
 
   &:hover {
     background-color: var(--dsw-alias-interactive-bg-hover);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--dsw-alias-brand-text);
+    outline-offset: -2px;
   }
 }
 
