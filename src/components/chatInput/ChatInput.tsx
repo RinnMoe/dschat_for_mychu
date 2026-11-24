@@ -67,6 +67,47 @@ const Input = ({ sessionId, composerRef }: ChatInputProps) => {
   const photoInputRef = useRef<HTMLInputElement>(null)
   const [attachMenuOpen, setAttachMenuOpen] = useState(false)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const togglesRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const toggles = togglesRef.current
+    if (!toggles) {
+      return
+    }
+
+    const updateEdges = () => {
+      toggles.toggleAttribute('data-scroll-start', toggles.scrollLeft > 1)
+      toggles.toggleAttribute(
+        'data-scroll-end',
+        toggles.scrollWidth - toggles.clientWidth - toggles.scrollLeft > 1
+      )
+    }
+    const scrollWithWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY) {
+        return
+      }
+      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? toggles.clientWidth : 1
+      const previous = toggles.scrollLeft
+      toggles.scrollLeft += event.deltaY * unit
+      if (toggles.scrollLeft !== previous) {
+        event.preventDefault()
+      }
+    }
+
+    const observer = new ResizeObserver(updateEdges)
+    observer.observe(toggles)
+    for (const child of toggles.children) {
+      observer.observe(child)
+    }
+    updateEdges()
+    toggles.addEventListener('scroll', updateEdges, { passive: true })
+    toggles.addEventListener('wheel', scrollWithWheel, { passive: false })
+    return () => {
+      observer.disconnect()
+      toggles.removeEventListener('scroll', updateEdges)
+      toggles.removeEventListener('wheel', scrollWithWheel)
+    }
+  }, [])
 
   const acceptFiles = (files: File[]) => {
     if (files.length === 0 || useChatStore.getState().importingHistory || !ensureApiKey()) {
@@ -210,7 +251,7 @@ const Input = ({ sessionId, composerRef }: ChatInputProps) => {
         </div>
         <div className={styles.functionRow}>
           {/* 深度思考 / 智能搜索开关，tooltip 在按钮上方 */}
-          <div className={styles.toggles}>
+          <div ref={togglesRef} className={styles.toggles}>
             <Tooltip content={t('deactivatedThinkTooltip')}>
               <button
                 type="button"

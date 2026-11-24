@@ -240,6 +240,8 @@
 }
 
 .toggles {
+  --fade-start: 0px;
+  --fade-end: 0px;
   display: flex;
   flex: 1;
   align-items: center;
@@ -248,6 +250,22 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
+  touch-action: pan-x pinch-zoom;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    transparent
+  );
+
+  &[data-scroll-start] {
+    --fade-start: 12px;
+  }
+
+  &[data-scroll-end] {
+    --fade-end: 12px;
+  }
 }
 
 .toggle {
