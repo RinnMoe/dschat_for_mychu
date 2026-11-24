@@ -84,7 +84,9 @@ const bootstrap = () => {
     const { system, tools, messages, thinking } = JSON.parse(options.body)
     const interactive = system.includes('## Component Signatures') && system.includes('@Set')
     const inline = system.includes('## Inline Mode')
-    const markdownDefault = system.includes('Default to ordinary Markdown')
+    const fullDocument =
+      system.startsWith('Each new reply must be a single valid OpenUI Lang program') ||
+      system.includes('\n\nEach new reply must be a single valid OpenUI Lang program')
     const last = messages.filter((message) => message.role === 'user').at(-1)
     const question = JSON.stringify(last)
     const followup =
@@ -205,49 +207,43 @@ const bootstrap = () => {
             { type: 'content_block_stop', index: 0 },
           ]
         : []
-    const deltas = followup
-      ? ['已按当前控件值继续安排。']
-      : simpleAnswer && (!interactive || markdownDefault)
-        ? simpleAnswer
-        : interactive && !inline
-          ? malformed
+    const textAnswer = followup ? ['已按当前控件值继续安排。'] : simpleAnswer
+    const deltas = textAnswer
+      ? fullDocument
+        ? [`root = Col([Markdown(${JSON.stringify(textAnswer.join(''))})])`]
+        : textAnswer
+      : interactive && !inline
+        ? malformed
+          ? [
+              'root = Col([',
+              question.includes('保留故障') ? 'Text("可用说明"), missing])' : 'MissingComponent(',
+            ]
+          : question.includes('围栏')
+            ? [fence + 'openui\n', fullProgram.slice(0, 280), fullProgram.slice(280), '\n' + fence]
+            : [fullProgram.slice(0, 8), fullProgram.slice(8, 280), fullProgram.slice(280)]
+        : interactive && lorentz && !malformed
+          ? [
+              lorentzIntro,
+              opening.slice(0, 9),
+              opening.slice(9) + lorentzLab.slice(0, 8).join('\n') + '\n',
+              lorentzLab.slice(8).join('\n') + '\n' + fence,
+              lorentzOutro,
+            ]
+          : interactive
             ? [
-                'root = Col([',
-                question.includes('保留故障') ? 'Text("可用说明"), missing])' : 'MissingComponent(',
-              ]
-            : simpleAnswer
-              ? [`root = Col([Title("简短问答"), Text(${JSON.stringify(simpleAnswer.join(''))})])`]
-              : question.includes('围栏')
-                ? [
-                    fence + 'openui\n',
-                    fullProgram.slice(0, 280),
-                    fullProgram.slice(280),
-                    '\n' + fence,
-                  ]
-                : [fullProgram.slice(0, 8), fullProgram.slice(8, 280), fullProgram.slice(280)]
-          : interactive && lorentz && !malformed
-            ? [
-                lorentzIntro,
+                chart ? '按通勤时间比较。\n\n' : '固定费 30 元，每人 12 元。\n\n',
                 opening.slice(0, 9),
-                opening.slice(9) + lorentzLab.slice(0, 8).join('\n') + '\n',
-                lorentzLab.slice(8).join('\n') + '\n' + fence,
-                lorentzOutro,
+                opening.slice(9) +
+                  (malformed ? 'root = Col([MissingComponent(' : program + '\n' + fence),
+                malformed
+                  ? ''
+                  : chart
+                    ? '\n\n示例中地铁快 16 分钟。'
+                    : '\n\n确认参与人数后再安排预算。',
               ]
-            : interactive
-              ? [
-                  chart ? '按通勤时间比较。\n\n' : '固定费 30 元，每人 12 元。\n\n',
-                  opening.slice(0, 9),
-                  opening.slice(9) +
-                    (malformed ? 'root = Col([MissingComponent(' : program + '\n' + fence),
-                  malformed
-                    ? ''
-                    : chart
-                      ? '\n\n示例中地铁快 16 分钟。'
-                      : '\n\n确认参与人数后再安排预算。',
-                ]
-              : lorentz
-                ? [lorentzIntro, lorentzOutro.trimStart()]
-                : ['一周有七天。']
+            : lorentz
+              ? [lorentzIntro, lorentzOutro.trimStart()]
+              : ['一周有七天。']
     const textIndex = thinkingEvents.length ? 1 : 0
     const events = [
       { type: 'message_start', message: { id: 'mock', content: [] } },

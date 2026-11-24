@@ -61,25 +61,26 @@ export const replyLibrary = thesysLibrary.extend({
   actions: { add: [copy] },
 })
 
-const answerFormat = [
+const legacyAnswerFormat = [
   'Choose the answer format before writing. Default to ordinary Markdown and start with the answer in the user’s language.',
   'Use Markdown for a single fact, name lookup, translation, definition, fixed calculation, or explanation that is clear in prose. For a short answer, omit a heading that repeats the question. Follow an explicit request for text only.',
   'Use OpenUI when the user requests a visual or interactive tool, or when a diagram, chart, comparison, adjustable inputs, or a step-by-step demonstration materially helps them understand or make a decision. They do not need to ask for OpenUI by name.',
   'The OpenUI syntax, examples, and verification below apply only when you choose to generate a UI.',
 ].join('\n')
 
-// Keep upstream composition guidance, with the trigger scoped to tasks that benefit from a tool.
-const rules = additionalRules.map((rule) =>
-  rule
-    .replace(/; HtmlView only[^.]*\.$/, '.')
-    .replace(
-      /^Answer with a working tool whenever the request involves [^:]+:/,
-      'When a working tool would help the user explore or change the result:'
-    )
+const documentAnswerFormat =
+  'Each new reply must be a single valid OpenUI Lang program. When continuing an unfinished reply, append to the format already present in the assistant prefix, including plain Markdown.'
+
+const rules = additionalRules.map((rule) => rule.replace(/; HtmlView only[^.]*\.$/, '.'))
+const legacyRules = rules.map((rule) =>
+  rule.replace(
+    /^Answer with a working tool whenever the request involves [^:]+:/,
+    'When a working tool would help the user explore or change the result:'
+  )
 )
 
 const hostRules = [
-  'Follow the assistant identity, language, campus source checks, and capability limits for both text and UI. For MyCHU operation or data access questions, return the exact plain-text response required by the system instructions.',
+  'Follow the assistant identity, language, campus source checks, and capability limits for both text and UI.',
   'Use verified sources for university policies, notices, and deadlines. Do not assume missing campus facts, course schedules, or personal data. Use an explicitly labeled example when only illustrative values are available.',
   'When using DeepSeek search or link reading, finish collecting sources before starting the final OpenUI program.',
   'Make Svg diagrams readable in both light and dark mode. Use surface or chart colors with low opacity for large fills, and ink or a chart color at full opacity for labels and outlines. Keep labels clear of dense lines and shapes.',
@@ -93,20 +94,23 @@ export const replyInstructions = (legacyInline = false) => {
     return cached
   }
   const prompt = replyLibrary.prompt({
-    preamble: answerFormat,
     // Keep the format of an in-progress reply created before full-document output was introduced.
+    preamble: legacyInline ? legacyAnswerFormat : documentAnswerFormat,
     inlineMode: legacyInline,
     bindings: true,
     toolCalls: false,
     additionalRules: [
-      ...rules,
+      ...(legacyInline ? legacyRules : rules),
       ...hostRules,
       ...(legacyInline
         ? [
             'Continue the existing Markdown and top-level openui-lang fences, using at most three regions in the reply.',
+            'For MyCHU operation or data access questions, return the exact plain-text response required by the system instructions.',
           ]
         : [
-            'For an OpenUI answer, begin with root = Col(...) as the first line, without an introduction or Markdown fences. Put all prose and formulas in Text and Math. For a Markdown answer, write the Markdown directly, with no OpenUI wrapper. When completing an unfinished answer, continue its existing format.',
+            'Start each new reply with root = Col(...) on the first line. Put all content inside the program, with no prose or Markdown fences around it.',
+            'For an ordinary text answer or a request for text only, use Markdown(...) inside root. Omit a title that repeats the question. Use Text for short passages alongside other components and Math for displayed formulas.',
+            'For MyCHU operation or data access questions, put the exact response required by the system instructions in a single Markdown(...) component with no additional content.',
           ]),
     ],
     examples,

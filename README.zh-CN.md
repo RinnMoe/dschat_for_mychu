@@ -37,8 +37,8 @@ pnpm build
 
 ### 交互式回答
 
-DeepSeek 默认直接用 Markdown 回答。图表、示意图或交互能帮助理解和决策时，模型按任务生成 OpenUI Lang，
-使用 OpenUI 的变量和动作驱动交互。用户点击追问按钮后会携带当前控件值发起下一轮。
+新回复使用 OpenUI Lang，普通文字放在 Markdown 组件内。数值、选项、清单、步骤或适合探索的内容优先使用
+图表、示意图和可操作控件。OpenUI 的变量和动作驱动交互，点击追问按钮时会携带当前控件值发起下一轮。
 聊天记录在本机保留程序和控件状态，仍能读取旧版 Markdown 中的 `openui-lang` 区块。
 
 OpenUI Lang 组件库和运行时来自 [Thesys Open Intelligent UI](https://github.com/thesysdev/open-intelligent-ui/tree/53df45b4231aabab1a0e932733e117937ff2b41c) 使用的 OpenUI 软件包。静态产物随附其 MIT 许可证。

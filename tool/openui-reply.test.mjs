@@ -90,23 +90,28 @@ test('leaves OpenUI examples inside ordinary Markdown containers alone', () => {
   }
 })
 
-test('offers Markdown first and reserves the OpenUI document format for UI answers', () => {
+test('uses the same OpenUI document format for text and interactive replies', () => {
   const document = replyInstructions()
+  assert.ok(document.startsWith('Each new reply must be a single valid OpenUI Lang program'))
   assert.ok(
-    document.startsWith('Choose the answer format before writing. Default to ordinary Markdown')
+    document.includes('For an ordinary text answer or a request for text only, use Markdown')
   )
-  assert.ok(document.includes('For an OpenUI answer, begin with root = Col(...)'))
-  assert.ok(!document.includes('Your ENTIRE response must be valid openui-lang code'))
-  assert.ok(!document.includes('Answer with a working tool whenever the request involves numbers'))
+  assert.ok(document.includes('Answer with a working tool whenever the request involves numbers'))
   assert.ok(document.includes('Draw with Svg whenever the user would otherwise have to picture it'))
   assert.ok(document.includes('Example 3: Step-by-step'))
   assert.ok(!document.includes('## Inline Mode'))
   assert.ok(!document.includes('HtmlView'))
   assert.ok(replyInstructions(true).includes('## Inline Mode'))
   const parser = createParser(replyLibrary.toJSONSchema(), replyLibrary.root)
-  const result = parser.parse(splitOpenUiReply(program)[0].program)
-  assert.equal(result.root.typeName, 'Col')
-  assert.deepEqual(result.meta.errors, [])
+  for (const [answer, component] of [
+    ['root = Col([Markdown("谷歌的英文是 **Google**。")])', 'Markdown'],
+    [program, 'Slider'],
+  ]) {
+    const result = parser.parse(splitOpenUiReply(answer)[0].program)
+    assert.equal(openUiIssue(result), null)
+    assert.equal(result.root.typeName, 'Col')
+    assert.ok(result.root.props.children.some((child) => child.typeName === component))
+  }
 })
 
 test('unwraps only a whole tagged OpenUI program without changing its statements', () => {
