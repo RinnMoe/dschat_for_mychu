@@ -25,13 +25,26 @@ const bootstrap = () => {
       themeSeed: '#305D85',
     }
     const bridge = new EventTarget()
+    const balanceMode = query.get('balance')
+    let balanceRequests = 0
     bridge.postMessage = (data) => {
       const { id, method, params } = JSON.parse(data)
       let response
+      let delay = 0
       switch (method) {
-        case 'balance.get':
-          response = { id, ok: true, result: { totalBalance: '28.60' } }
+        case 'balance.get': {
+          balanceRequests += 1
+          document.documentElement.dataset.replayBalanceRequests = String(balanceRequests)
+          delay = balanceMode ? 1800 : 0
+          const failed =
+            (balanceMode === 'retry' && balanceRequests === 1) ||
+            (balanceMode === 'slow' && balanceRequests === 3)
+          const totalBalance = balanceMode === 'slow' && balanceRequests > 1 ? '28.42' : '28.60'
+          response = failed
+            ? { id, ok: false, error: { code: 'replay_balance_unavailable' } }
+            : { id, ok: true, result: { totalBalance } }
           break
+        }
         case 'host.openDeepSeekSettings':
           document.documentElement.dataset.replayHostSettings = 'opened'
           response = { id, ok: true, result: true }
@@ -51,9 +64,11 @@ const bootstrap = () => {
         default:
           response = { id, ok: false, error: { code: 'replay_unsupported_method' } }
       }
-      queueMicrotask(() => {
+      const deliver = () => {
         bridge.dispatchEvent(new MessageEvent('message', { data: JSON.stringify(response) }))
-      })
+      }
+      if (delay) setTimeout(deliver, delay)
+      else queueMicrotask(deliver)
     }
     window.MyCHUBridge ??= bridge
   }

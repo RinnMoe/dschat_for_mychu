@@ -17,7 +17,7 @@ import { IconButton } from '../base/IconButton.js'
 import { Modal } from '../base/Modal.js'
 import { showToast } from '../base/toastState.js'
 import { openApiSettings, openSettings } from '../settings/settingsDialogState.js'
-import { callHost, hasHostBridge } from '../../mychu/bridge.js'
+import { hasHostBridge } from '../../mychu/bridge.js'
 import {
   resetConversationSearch,
   searchConversations,
@@ -27,6 +27,7 @@ import {
 import { isEmbedded, usesMyChuLayout } from '../../mychu/host.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
+import { SidebarBalance } from './SidebarBalance.js'
 import { SidebarSearchResults } from './SidebarSearch.js'
 import styles from './Sider.module.css'
 
@@ -38,25 +39,9 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const activeId = useChatStore((state) => state.activeId)
   const [now, setNow] = useState(Date.now)
 
-  useEffect(() => {
-    if (!hasHostBridge()) { return }
-    let cancelled = false
-    void callHost<{ totalBalance?: string }>('balance.get')
-      .then((value) => {
-        if (!cancelled && typeof value?.totalBalance === 'string') {
-          setBalance(value.totalBalance)
-        }
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [])
   const groups = useMemo(() => groupSessions(sessions, now, t), [sessions, now, t])
   const [deleting, setDeleting] = useState<SessionSummary | null>(null)
   const [deletePending, setDeletePending] = useState(false)
-  const [balance, setBalance] = useState<string | null>(null)
-  const [balanceHidden, setBalanceHidden] = useState(false)
   const [searching, setSearching] = useState(false)
   const [searchClosing, setSearchClosing] = useState(false)
   const [query, setQuery] = useState('')
@@ -128,17 +113,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
     <div className={clsx(styles.sider, mobile && styles.mobile)}>
       <div className={styles.top}>
         <div className={styles.topContent}>
-          {balance !== null ? (
-            <button
-              type="button"
-              className={styles.balance}
-              aria-label={balanceHidden ? '显示余额' : '隐藏余额'}
-              onClick={() => setBalanceHidden((value) => !value)}
-            >
-              <span className={styles.balanceCurrency}>￥</span>
-              <span>{balanceHidden ? '***' : balance}</span>
-            </button>
-          ) : null}
+          {hasHostBridge() ? <SidebarBalance /> : null}
           {searching || searchClosing ? (
             <div
               className={styles.searchBox}

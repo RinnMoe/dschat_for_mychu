@@ -96,6 +96,7 @@
 .balance {
   position: relative;
   flex-shrink: 0;
+  box-sizing: border-box;
   min-width: 72px;
   padding: 2px 20px;
   text-align: center;
@@ -107,11 +108,14 @@
   font-variant-numeric: tabular-nums;
   font-size: 12px;
   line-height: 20px;
-  cursor: pointer;
+}
 
-  &:hover {
-    background: var(--dsw-alias-interactive-bg-active);
-  }
+button.balance {
+  cursor: pointer;
+}
+
+button.balance:hover {
+  background: var(--dsw-alias-interactive-bg-active);
 }
 
 .balanceCurrency {
