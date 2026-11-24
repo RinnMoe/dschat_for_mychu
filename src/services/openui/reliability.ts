@@ -97,7 +97,9 @@ export const finishOpenUiObservation = async (reply: AssistantMessage) => {
     if (issue) {
       update('failed', run, issue)
     } else {
-      update(normalized !== undefined && normalized !== text ? 'normalized' : 'valid', run)
+      const repaired =
+        (normalized !== undefined && normalized !== text) || parts.some((part) => part.recovered)
+      update(repaired ? 'normalized' : 'valid', run)
     }
   } catch {
     update('failed', run, 'structure')

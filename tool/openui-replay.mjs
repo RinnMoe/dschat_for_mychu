@@ -81,7 +81,7 @@ const bootstrap = () => {
   const fetchReal = window.fetch
   window.fetch = (url, options) => {
     if (!String(url).endsWith('/anthropic/v1/messages')) return fetchReal(url, options)
-    const { system, tools, messages } = JSON.parse(options.body)
+    const { system, tools, messages, thinking } = JSON.parse(options.body)
     const interactive = system.includes('## Component Signatures') && system.includes('@Set')
     const inline = system.includes('## Inline Mode')
     const markdownDefault = system.includes('Default to ordinary Markdown')
@@ -173,6 +173,38 @@ const bootstrap = () => {
           'conclusion = Text("右手四指从速度转向磁场，拇指指向正电荷的受力方向。负电荷方向相反。实验取电荷量绝对值为 1 μC。夹角从 90° 调到 30° 时，磁力减半。")',
         ].join('\n')
       : program
+    const gaussDeltas =
+      interactive && !inline && question.includes('高斯定理')
+        ? [
+            '高斯定理说明，穿过闭合曲面的净电通量与曲面包围的净电荷成正比。\n\n',
+            'root = Col([Title("高斯定理"), Slider($charge, 0, 6, 1, "净电荷"), flux])\n',
+            '$charge = 2\nflux = Text("归一化电通量 " + $charge)',
+          ]
+        : null
+    const thinkingEvents =
+      gaussDeltas && thinking?.type === 'enabled'
+        ? [
+            {
+              type: 'content_block_start',
+              index: 0,
+              content_block: { type: 'thinking', thinking: '' },
+            },
+            {
+              type: 'content_block_delta',
+              index: 0,
+              delta: {
+                type: 'thinking_delta',
+                thinking: '先说明净电荷与电通量的关系，再给出可调的例子。',
+              },
+            },
+            {
+              type: 'content_block_delta',
+              index: 0,
+              delta: { type: 'signature_delta', signature: 'mock' },
+            },
+            { type: 'content_block_stop', index: 0 },
+          ]
+        : []
     const deltas = followup
       ? ['已按当前控件值继续安排。']
       : simpleAnswer && (!interactive || markdownDefault)
@@ -216,15 +248,17 @@ const bootstrap = () => {
               : lorentz
                 ? [lorentzIntro, lorentzOutro.trimStart()]
                 : ['一周有七天。']
+    const textIndex = thinkingEvents.length ? 1 : 0
     const events = [
       { type: 'message_start', message: { id: 'mock', content: [] } },
-      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-      ...deltas.filter(Boolean).map((text) => ({
+      ...thinkingEvents,
+      { type: 'content_block_start', index: textIndex, content_block: { type: 'text', text: '' } },
+      ...(gaussDeltas ?? deltas).filter(Boolean).map((text) => ({
         type: 'content_block_delta',
-        index: 0,
+        index: textIndex,
         delta: { type: 'text_delta', text },
       })),
-      { type: 'content_block_stop', index: 0 },
+      { type: 'content_block_stop', index: textIndex },
       {
         type: 'message_delta',
         delta: {

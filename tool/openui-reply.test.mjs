@@ -51,9 +51,43 @@ test('renders a raw OpenUI document while leaving a fenced code example as Markd
   const result = splitOpenUiReply(program)
   assert.equal(result[0].type, 'openui')
   assert.equal(result[0].program, program)
-  assert.equal(proseFromOpenUiReply(program), '')
+  assert.equal(proseFromOpenUiReply(result), '')
   assert.equal(splitOpenUiReply(fence + 'js\n' + program + '\n' + fence)[0].type, 'markdown')
   assert.equal(splitOpenUiReply(program + 'x'.repeat(65536))[0].tooLarge, true)
+})
+
+test('recovers a bare OpenUI document after a Markdown introduction', () => {
+  const intro = '高斯定理描述电通量和包围的净电荷之间的关系。\r\n\r\n'
+  const parts = splitOpenUiReply(intro + program)
+  assert.deepEqual(parts, [
+    { type: 'markdown', offset: 0, text: intro },
+    {
+      type: 'openui',
+      offset: intro.length,
+      program,
+      closed: true,
+      tooLarge: false,
+      recovered: true,
+    },
+  ])
+  assert.equal(proseFromOpenUiReply(parts), intro.trim())
+  const parser = createStreamingParser(replyLibrary.toJSONSchema(), replyLibrary.root)
+  assert.equal(hasOpenUiPreview(parser.set(parts[1].program.split('\n')[0], false)), true)
+  assert.equal(openUiIssue(parser.set(parts[1].program, true)), null)
+})
+
+test('leaves OpenUI examples inside ordinary Markdown containers alone', () => {
+  const intro = '语法示例：\n\n'
+  for (const example of [
+    fence + 'text\n' + program + '\n' + fence,
+    '> ' + program.replaceAll('\n', '\n> '),
+    '- ' + program.replaceAll('\n', '\n  '),
+    '`示例\n' + program + '`',
+  ]) {
+    assert.deepEqual(splitOpenUiReply(intro + example), [
+      { type: 'markdown', offset: 0, text: intro + example },
+    ])
+  }
 })
 
 test('offers Markdown first and reserves the OpenUI document format for UI answers', () => {
@@ -110,7 +144,7 @@ test('preserves Markdown and citations on both sides of several OpenUI Lang bloc
   )
   assert.equal(parts[1].program, program)
   assert.equal(parts[1].closed, true)
-  assert.equal(proseFromOpenUiReply(text), '说明 [citation:1]\n\n继续。\n\n结论。')
+  assert.equal(proseFromOpenUiReply(parts), '说明 [citation:1]\n\n继续。\n\n结论。')
 })
 
 test('distinguishes partial streams, ordinary code, and nested examples', () => {

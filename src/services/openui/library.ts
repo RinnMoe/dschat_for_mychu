@@ -106,7 +106,7 @@ export const replyInstructions = (legacyInline = false) => {
             'Continue the existing Markdown and top-level openui-lang fences, using at most three regions in the reply.',
           ]
         : [
-            'For an OpenUI answer, begin with root = Col(...) and put prose and formulas in Text and Math. For a Markdown answer, write the Markdown directly, with no OpenUI wrapper. When completing an unfinished answer, continue its existing format.',
+            'For an OpenUI answer, begin with root = Col(...) as the first line, without an introduction or Markdown fences. Put all prose and formulas in Text and Math. For a Markdown answer, write the Markdown directly, with no OpenUI wrapper. When completing an unfinished answer, continue its existing format.',
           ]),
     ],
     examples,

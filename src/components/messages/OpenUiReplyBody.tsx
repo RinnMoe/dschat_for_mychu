@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, type ReactNode, type Ref } from 'react'
 import { useTranslate } from '../../i18n/index.js'
-import { splitOpenUiReply } from '../../services/openui/replyParts.js'
+import type { ReplyPart } from '../../services/openui/replyParts.js'
 import type { Source } from '../../services/chat/view.js'
 import { Markdown } from '../markdown/Markdown.js'
 
@@ -23,7 +23,7 @@ class RegionBoundary extends Component<{ fallback: ReactNode; children: ReactNod
 export const OpenUiReplyBody = ({
   sessionId,
   messageId,
-  markdown,
+  parts,
   streaming,
   sources,
   savedState,
@@ -32,7 +32,7 @@ export const OpenUiReplyBody = ({
 }: {
   sessionId: string
   messageId: string
-  markdown: string
+  parts: ReplyPart[]
   streaming: boolean
   sources: Source[]
   savedState?: Record<number, Record<string, unknown>>
@@ -40,7 +40,6 @@ export const OpenUiReplyBody = ({
   citationIndexes?: number[]
 }) => {
   const t = useTranslate()
-  const parts = splitOpenUiReply(markdown)
   return (
     <div className="ds-assistant-message-main-content" ref={bodyRef}>
       {parts.map((part, index) => {

@@ -7,7 +7,11 @@ import { canContinueReply } from '../../services/chat/reply.js'
 import { continueReply, regenerateReply } from '../../services/chat/store.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import type { AssistantMessage as AssistantMessageType } from '../../services/chat/types.js'
-import { normalizeOpenUiDocument, proseFromOpenUiReply } from '../../services/openui/replyParts.js'
+import {
+  normalizeOpenUiDocument,
+  proseFromOpenUiReply,
+  splitOpenUiReply,
+} from '../../services/openui/replyParts.js'
 import { openApiSettings } from '../settings/settingsDialogState.js'
 import { IconButton } from '../base/IconButton.js'
 import { Button } from '../base/Button.js'
@@ -53,16 +57,20 @@ export const AssistantMessage = memo(function AssistantMessage({
   // 安全拒绝：已下发的思考与正文按协议丢弃，只显示模板答复。
   const refused = message.stopReason === 'refusal'
   const answer = refused ? null : view.answer
-  const program = answer && message.openUi ? normalizeOpenUiDocument(answer.text) : undefined
-  const prose = program
-    ? ''
-    : answer && message.openUi
-      ? proseFromOpenUiReply(answer.text)
-      : answer?.text
+  const document = answer && message.openUi ? normalizeOpenUiDocument(answer.text) : undefined
+  const rawParts = answer && message.openUi ? splitOpenUiReply(document ?? answer.text) : null
+  const renderDocument =
+    document !== undefined || rawParts?.some((part) => part.type === 'openui' && part.recovered)
+  // Citation markers inserted into Markdown must stay outside the bare OpenUI program.
+  const parts =
+    rawParts && answer && !renderDocument && answer.markdown !== answer.text
+      ? splitOpenUiReply(answer.markdown)
+      : rawParts
+  const prose = rawParts ? proseFromOpenUiReply(rawParts) : answer?.text
   const responseText = [prose, notice?.presentation === 'response' ? notice.text : null]
     .filter(Boolean)
     .join('\n\n')
-  const renderedText = program
+  const renderedText = renderDocument
     ? () => documentBody.current?.innerText.trim() || notice?.text || ''
     : undefined
   const copyText = renderedText ?? (responseText || notice?.text)
@@ -76,16 +84,16 @@ export const AssistantMessage = memo(function AssistantMessage({
           message={message}
           view={view}
           streaming={streaming}
-          hasResponse={!!program || !!responseText}
+          hasResponse={!!renderDocument || !!responseText}
         />
       )}
-      {answer && message.openUi ? (
+      {answer && parts ? (
         <OpenUiReplyBody
           sessionId={sessionId}
           messageId={message.id}
-          markdown={program ?? answer.markdown}
-          bodyRef={program ? documentBody : undefined}
-          citationIndexes={program ? answer.citationIndexes : undefined}
+          parts={parts}
+          bodyRef={renderDocument ? documentBody : undefined}
+          citationIndexes={renderDocument ? answer.citationIndexes : undefined}
           streaming={streaming}
           sources={view.sources}
           savedState={message.openUiState}
