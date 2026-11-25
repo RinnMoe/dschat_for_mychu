@@ -15,6 +15,8 @@ const types = {
 const bootstrap = () => {
   const query = new URLSearchParams(location.search)
   const glassDemo = query.get('case') === 'glass'
+  const thinkingPreview = query.get('case') === 'thinking-preview'
+  const reasoningSettings = query.get('case') === 'reasoning-settings'
   if (query.get('view') === 'standalone') {
     localStorage.setItem('chat-demo:api-key', 'replay-local-only')
     localStorage.setItem('chat-demo:locale', 'zh-CN')
@@ -81,7 +83,8 @@ const bootstrap = () => {
   const fetchReal = window.fetch
   window.fetch = (url, options) => {
     if (!String(url).endsWith('/anthropic/v1/messages')) return fetchReal(url, options)
-    const { system, tools, messages, thinking } = JSON.parse(options.body)
+    const request = JSON.parse(options.body)
+    const { system, tools, messages, thinking } = request
     const interactive = system.includes('## Component Signatures') && system.includes('@Set')
     const inline = system.includes('## Inline Mode')
     const fullDocument =
@@ -89,6 +92,20 @@ const bootstrap = () => {
       system.includes('\n\nEach new reply must be a single valid OpenUI Lang program')
     const last = messages.filter((message) => message.role === 'user').at(-1)
     const question = JSON.stringify(last)
+    const continuing = messages.at(-1)?.role === 'assistant'
+    const needsContinuation = reasoningSettings && question.includes('续写验证')
+    if (reasoningSettings) {
+      document.documentElement.dataset.replayGeneration = JSON.stringify({
+        model: request.model,
+        maxTokens: request.max_tokens,
+        thinking: thinking.type,
+        effort: request.output_config?.effort ?? null,
+        sampling: ['temperature', 'top_p', 'top_k', 'presence_penalty', 'frequency_penalty'].filter(
+          (key) => Object.hasOwn(request, key)
+        ),
+        continuing,
+      })
+    }
     const followup =
       typeof last?.content === 'string' && last.content.startsWith('按当前费用继续安排')
     const malformed = question.includes('异常')
@@ -183,22 +200,40 @@ const bootstrap = () => {
             '$charge = 2\nflux = Text("归一化电通量 " + $charge)',
           ]
         : null
+    const reasoning = thinkingPreview
+      ? [
+          '第01行：确认问题里的已知条件。',
+          '第02行：找出需要求解的量。',
+          '第03行：检查单位是否统一。',
+          '第04行：把固定费用列出来。',
+          '第05行：把每人的费用列出来。',
+          '第06行：区分总额与人均值。',
+          '第07行：代入默认参与人数。',
+          '第08行：验证总额计算。',
+          '第09行：准备可调的人数输入。',
+          '第10行：核对变化后的结果。',
+          '第11行：补充同一公式的解释。',
+          '第12行：说明如何使用滑块。',
+        ]
+      : gaussDeltas
+        ? ['先说明净电荷与电通量的关系，再给出可调的例子。']
+        : []
     const thinkingEvents =
-      gaussDeltas && thinking?.type === 'enabled'
+      reasoning.length && thinking?.type === 'enabled'
         ? [
             {
               type: 'content_block_start',
               index: 0,
               content_block: { type: 'thinking', thinking: '' },
             },
-            {
+            ...reasoning.map((text, index) => ({
               type: 'content_block_delta',
               index: 0,
               delta: {
                 type: 'thinking_delta',
-                thinking: '先说明净电荷与电通量的关系，再给出可调的例子。',
+                thinking: index ? '\n' + text : text,
               },
-            },
+            })),
             {
               type: 'content_block_delta',
               index: 0,
@@ -208,16 +243,18 @@ const bootstrap = () => {
           ]
         : []
     const textAnswer = followup ? ['已按当前控件值继续安排。'] : simpleAnswer
+    const malformedDocument = question.includes('保留故障')
+      ? calculator.replace('])\n$qty', ', missing])\n$qty')
+      : question.includes('普通文本')
+        ? '这段普通文字没有 OpenUI 程序。'
+        : 'root = MissingComponent("不可渲染")'
     const deltas = textAnswer
       ? fullDocument
         ? [`root = Col([Markdown(${JSON.stringify(textAnswer.join(''))})])`]
         : textAnswer
       : interactive && !inline
         ? malformed
-          ? [
-              'root = Col([',
-              question.includes('保留故障') ? 'Text("可用说明"), missing])' : 'MissingComponent(',
-            ]
+          ? [malformedDocument]
           : question.includes('围栏')
             ? [fence + 'openui\n', fullProgram.slice(0, 280), fullProgram.slice(280), '\n' + fence]
             : [fullProgram.slice(0, 8), fullProgram.slice(8, 280), fullProgram.slice(280)]
@@ -245,11 +282,14 @@ const bootstrap = () => {
               ? [lorentzIntro, lorentzOutro.trimStart()]
               : ['一周有七天。']
     const textIndex = thinkingEvents.length ? 1 : 0
+    const replyDeltas = needsContinuation
+      ? [continuing ? fullProgram.slice(280) : fullProgram.slice(0, 280)]
+      : (gaussDeltas ?? deltas)
     const events = [
       { type: 'message_start', message: { id: 'mock', content: [] } },
       ...thinkingEvents,
       { type: 'content_block_start', index: textIndex, content_block: { type: 'text', text: '' } },
-      ...(gaussDeltas ?? deltas).filter(Boolean).map((text) => ({
+      ...replyDeltas.filter(Boolean).map((text) => ({
         type: 'content_block_delta',
         index: textIndex,
         delta: { type: 'text_delta', text },
@@ -258,7 +298,7 @@ const bootstrap = () => {
       {
         type: 'message_delta',
         delta: {
-          stop_reason: 'end_turn',
+          stop_reason: needsContinuation && !continuing ? 'max_tokens' : 'end_turn',
           title: lorentz
             ? '讲解洛伦兹力 · 互动回放'
             : interference
@@ -280,7 +320,11 @@ const bootstrap = () => {
           }
           const event = events[i++]
           controller.enqueue(encoder.encode('data: ' + JSON.stringify(event) + '\n\n'))
-          timer = setTimeout(next, event.type === 'content_block_delta' ? 250 : 20)
+          const delay = event.type === 'content_block_delta' ? 250 : 20
+          timer = setTimeout(
+            next,
+            thinkingPreview && event.delta?.type === 'thinking_delta' ? 650 : delay
+          )
         }
         options.signal?.addEventListener(
           'abort',

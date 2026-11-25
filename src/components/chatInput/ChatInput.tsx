@@ -10,8 +10,14 @@ import {
   type RefObject,
 } from 'react'
 import { MdAdd, MdArrowUpward, MdAttachFile, MdImage, MdPhotoCamera, MdStop } from 'react-icons/md'
-import { IconGlobeLanguageOutline14, IconThinkOutline14 } from '../base/icons.js'
-import { setSearch, setThinking, useSettings } from '../../services/settings.js'
+import {
+  IconCheckOutline16,
+  IconChevronDownOutline14,
+  IconGlobeLanguageOutline14,
+  IconThinkOutline14,
+} from '../base/icons.js'
+import { REASONING_EFFORTS } from '../../services/api/types.js'
+import { setReasoningMode, setSearch, useSettings } from '../../services/settings.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { sendMessage, stopReply, useChatStore } from '../../services/chat/store.js'
 import {
@@ -26,6 +32,7 @@ import {
 } from '../../services/chat/drafts.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import { IconButton } from '../base/IconButton.js'
+import { Menu } from '../base/Menu.js'
 import { Tooltip } from '../base/Tooltip.js'
 import { ensureApiKey } from '../settings/settingsDialogState.js'
 import { DragMask, useFileDrop } from './DragMask.js'
@@ -43,6 +50,14 @@ type ChatInputProps = {
   composerRef?: RefObject<HTMLDivElement>
 }
 
+const reasoningLabels = {
+  off: 'reasoningOff',
+  low: 'reasoningLow',
+  high: 'reasoningHigh',
+  max: 'reasoningMax',
+} as const
+const reasoningModes = ['off', ...REASONING_EFFORTS] as const
+
 /** 输入框：自适应高度的文本框 + 文件 + 深度思考与智能搜索开关 + 语音输入 + 发送 / 停止 */
 export const ChatInput = memo(function ChatInput(props: ChatInputProps) {
   const { sessionId } = props
@@ -59,7 +74,8 @@ const Input = ({ sessionId, composerRef }: ChatInputProps) => {
   const streaming = useChatStore(
     (state) => sessionId !== null && Object.hasOwn(state.streaming, sessionId)
   )
-  const thinking = useSettings((state) => state.thinking)
+  const reasoningMode = useSettings((state) => state.reasoningMode)
+  const thinking = reasoningMode !== 'off'
   const clearingHistory = useChatStore((state) => state.clearingHistory)
   const isMobile = useIsMobile()
   const search = useSettings((state) => state.search)
@@ -251,20 +267,37 @@ const Input = ({ sessionId, composerRef }: ChatInputProps) => {
           </div>
         </div>
         <div className={styles.functionRow}>
-          {/* 深度思考 / 智能搜索开关，tooltip 在按钮上方 */}
+          {/* 推理等级和智能搜索 */}
           <div ref={togglesRef} className={styles.toggles}>
-            <Tooltip content={t('deactivatedThinkTooltip')}>
-              <button
-                type="button"
-                className={clsx(styles.toggle, thinking && styles.selected)}
-                aria-label={t('thinkingSwitch')}
-                aria-pressed={thinking}
-                onClick={() => setThinking(!thinking)}
-              >
-                <IconThinkOutline14 />
-                <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
-              </button>
-            </Tooltip>
+            <Menu
+              options={reasoningModes.map((mode) => ({
+                key: mode,
+                label: t(reasoningLabels[mode]),
+                icon: mode === reasoningMode ? <IconCheckOutline16 /> : null,
+                checked: mode === reasoningMode,
+                onSelect: () => setReasoningMode(mode),
+              }))}
+            >
+              {({ open, toggle, menuId }) => (
+                <button
+                  type="button"
+                  className={clsx(styles.toggle, thinking && styles.selected)}
+                  aria-label={t('reasoningLevel', { level: t(reasoningLabels[reasoningMode]) })}
+                  aria-haspopup="menu"
+                  aria-expanded={open}
+                  aria-controls={open ? menuId : undefined}
+                  onClick={toggle}
+                >
+                  <IconThinkOutline14 />
+                  <span className={styles.toggleLabel}>
+                    {thinking
+                      ? t('reasoningActive', { level: t(reasoningLabels[reasoningMode]) })
+                      : t('thinkingSwitch')}
+                  </span>
+                  <IconChevronDownOutline14 />
+                </button>
+              )}
+            </Menu>
             <Tooltip content={t('deactivatedSearchTooltip')}>
               <button
                 type="button"

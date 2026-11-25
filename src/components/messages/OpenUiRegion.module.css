@@ -137,10 +137,6 @@
   }
 }
 
-.notice {
-  color: var(--dsw-alias-label-secondary);
-}
-
 .link {
   display: flex;
   flex-wrap: wrap;

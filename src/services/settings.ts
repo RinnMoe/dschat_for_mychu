@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { TtsVoice } from './api/speech.js'
+import { DEFAULT_REASONING_EFFORT, type ReasoningEffort } from './api/types.js'
 import { hostApiKey, hostConfig, isEmbedded } from '../mychu/host.js'
 import { normalizeLocation, type UserLocation } from './location.js'
 
@@ -7,6 +8,7 @@ export type Locale = 'zh-CN' | 'en-US'
 
 /** 主题偏好；默认跟随系统 */
 export type ThemePreference = 'light' | 'dark' | 'system'
+export type ReasoningMode = 'off' | ReasoningEffort
 
 /** 本机设置，存 localStorage：API Key、语言、主题、位置、朗读音色、深度思考与智能搜索开关、侧边栏收起状态 */
 type Settings = {
@@ -15,7 +17,7 @@ type Settings = {
   themePreference: ThemePreference
   location: UserLocation | null
   ttsVoice: TtsVoice
-  thinking: boolean
+  reasoningMode: ReasoningMode
   search: boolean
   siderCollapsed: boolean
 }
@@ -27,6 +29,7 @@ const KEYS = {
   themePreference: 'chat-demo:theme-preference',
   ttsVoice: 'chat-demo:tts-voice',
   thinking: 'chat-demo:thinking',
+  reasoningMode: 'chat-demo:reasoning-mode',
   search: 'chat-demo:search',
   siderCollapsed: 'chat-demo:sider-collapsed',
 } as const
@@ -104,13 +107,21 @@ const initialThemePreference = (): ThemePreference => {
 /** 未保存过时使用服务端默认音色 stella（海星） */
 const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
 
+const initialReasoningMode = (): ReasoningMode => {
+  const value = read(KEYS.reasoningMode)
+  if (value === 'off' || value === 'low' || value === 'high' || value === 'max') {
+    return value
+  }
+  return read(KEYS.thinking) === 'true' ? DEFAULT_REASONING_EFFORT : 'off'
+}
+
 export const useSettings = create<Settings>(() => ({
   apiKey: embedded ? hostApiKey() : read(KEYS.apiKey),
   locale: initialLocale(),
   location: initialLocation(),
   themePreference: initialThemePreference(),
   ttsVoice: initialTtsVoice(),
-  thinking: read(KEYS.thinking) === 'true',
+  reasoningMode: initialReasoningMode(),
   search: read(KEYS.search) === 'true',
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
 }))
@@ -144,9 +155,10 @@ export const setApiKey = (apiKey: string | null) => {
   useSettings.setState({ apiKey })
 }
 
-export const setThinking = (thinking: boolean) => {
-  write(KEYS.thinking, String(thinking))
-  useSettings.setState({ thinking })
+export const setReasoningMode = (reasoningMode: ReasoningMode) => {
+  write(KEYS.reasoningMode, reasoningMode)
+  write(KEYS.thinking, String(reasoningMode !== 'off'))
+  useSettings.setState({ reasoningMode })
 }
 
 export const setSearch = (search: boolean) => {

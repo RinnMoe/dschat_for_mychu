@@ -3,12 +3,7 @@ import { BuiltinActionType, Renderer, type ActionEvent } from '@openuidev/react-
 import { useRef, useState } from 'react'
 import { useTheme } from '../../app/theme.js'
 import { useTranslate } from '../../i18n/index.js'
-import {
-  OpenUiDarkMode,
-  hasOpenUiPreview,
-  openUiIssue,
-  replyLibrary,
-} from '../../services/openui/library.js'
+import { OpenUiDarkMode, hasOpenUiPreview, replyLibrary } from '../../services/openui/library.js'
 import { observeOpenUiPreview } from '../../services/openui/reliability.js'
 import { formatOpenUiFollowup, openUiFieldLabels } from '../../services/openui/followup.js'
 import { saveOpenUiState, sendOpenUiFollowup, useChatStore } from '../../services/chat/store.js'
@@ -79,18 +74,11 @@ export function OpenUiRegion({
 }) {
   const t = useTranslate()
   const mode = useTheme()
-  const [error, setError] = useState<'partial' | 'failed' | null>(null)
   const [link, setLink] = useState<URL | null>(null)
   const [initialState] = useState(savedState)
   const fieldLabels = useRef(new Map<string, string>())
-  const fallback = (
-    <p role="status" className={styles.notice}>
-      {t('openUiUnavailable')}
-    </p>
-  )
-
   const act = (event: ActionEvent) => {
-    if (streaming || error || useChatStore.getState().activeId !== sessionId) {
+    if (useChatStore.getState().activeId !== sessionId) {
       return
     }
     if (event.type === BuiltinActionType.ContinueConversation) {
@@ -124,20 +112,9 @@ export function OpenUiRegion({
     }
   }
 
-  if (error === 'failed' && !streaming) {
-    return fallback
-  }
   return (
     <>
-      <div
-        className={styles.region}
-        aria-busy={streaming}
-        ref={(element) => {
-          if (element) {
-            element.inert = streaming || error === 'partial'
-          }
-        }}
-      >
+      <div className={styles.region} aria-busy={streaming}>
         <ThemeProvider mode={mode} lightTheme={theme} darkTheme={darkTheme}>
           <OpenUiDarkMode.Provider value={mode === 'dark'}>
             <Renderer
@@ -146,7 +123,7 @@ export function OpenUiRegion({
               isStreaming={streaming}
               initialState={initialState}
               onStateUpdate={(state) => {
-                if (!streaming && !error) {
+                if (!streaming) {
                   saveOpenUiState(sessionId, messageId, offset, state)
                 }
               }}
@@ -157,20 +134,13 @@ export function OpenUiRegion({
                   observeOpenUiPreview(messageId)
                 }
                 if (!streaming) {
-                  const issue = openUiIssue(result)
                   fieldLabels.current = openUiFieldLabels(result?.root ?? null)
-                  setError(issue ? (hasPreview && issue !== 'tool' ? 'partial' : 'failed') : null)
                 }
               }}
             />
           </OpenUiDarkMode.Provider>
         </ThemeProvider>
       </div>
-      {!streaming && error === 'partial' ? (
-        <p role="status" className={styles.notice}>
-          {t('openUiPartial')}
-        </p>
-      ) : null}
       {link && (
         <div className={styles.link}>
           <a href={link.href} target="_blank" rel="noreferrer">

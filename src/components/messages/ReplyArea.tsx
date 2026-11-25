@@ -1,6 +1,6 @@
 import { useTranslate } from '../../i18n/index.js'
 import clsx from 'clsx'
-import { memo, useEffect, useState, type ReactNode } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   IconBrowseOutline16,
   IconBrowseWarningOutline16,
@@ -73,7 +73,16 @@ export const ReplyArea = memo(function ReplyArea({
   }
   // 未记录请求开关时，按是否有思考内容显示标题。
   const thinking = message.thinking ?? view.steps.some((step) => step.type === 'thinking')
-  const title = thinking ? getAreaTitle(view, streaming, Date.now(), hasResponse) : null
+  const title = thinking ? getAreaTitle(message, view, streaming, Date.now(), hasResponse) : null
+  const preview =
+    title && titleActive && !open
+      ? view.steps
+          .flatMap((step) =>
+            step.type === 'thinking' ? [step.blocks.map((block) => block.thinking).join('')] : []
+          )
+          .join('\n\n')
+          .trim()
+      : ''
   const stopped = !streaming && !hasResponse
   return (
     <div className={styles.area}>
@@ -84,11 +93,14 @@ export const ReplyArea = memo(function ReplyArea({
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
         >
-          <span className={clsx(styles.titleIcon, stopped && styles.stoppedIcon)}>
-            <IconThinkOutline16 />
+          <span className={styles.titleRow}>
+            <span className={clsx(styles.titleIcon, stopped && styles.stoppedIcon)}>
+              <IconThinkOutline16 />
+            </span>
+            <span className={clsx(styles.titleText, titleActive && styles.shimmer)}>{title}</span>
+            {open ? <IconChevronDownOutline14 /> : <IconChevronRightOutline14 />}
           </span>
-          <span className={clsx(styles.titleText, titleActive && styles.shimmer)}>{title}</span>
-          {open ? <IconChevronDownOutline14 /> : <IconChevronRightOutline14 />}
+          {preview ? <ThinkingPreview text={preview} /> : null}
         </button>
       ) : null}
       {open || !title ? (
@@ -108,6 +120,35 @@ export const ReplyArea = memo(function ReplyArea({
     </div>
   )
 })
+
+const ThinkingPreview = ({ text }: { text: string }) => {
+  const viewportRef = useRef<HTMLSpanElement>(null)
+  const textRef = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current
+    const content = textRef.current
+    if (!viewport || !content) {
+      return
+    }
+    const updateFade = () => {
+      viewport.classList.toggle(styles.previewClipped, content.offsetHeight > viewport.clientHeight)
+    }
+    const observer = new ResizeObserver(updateFade)
+    observer.observe(viewport)
+    observer.observe(content)
+    updateFade()
+    return () => observer.disconnect()
+  }, [])
+  return (
+    <span className={styles.preview} aria-hidden="true">
+      <span className={styles.previewViewport} ref={viewportRef}>
+        <span className={styles.previewText} ref={textRef}>
+          {text}
+        </span>
+      </span>
+    </span>
+  )
+}
 
 const stepKey = (step: Step, index: number) =>
   step.type === 'thinking' || step.type === 'text' || step.type === 'search'

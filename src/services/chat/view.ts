@@ -356,38 +356,37 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
   }
 }
 
-/** 思考总用时（秒）：各思考块用时之和，至少 1 秒；有块缺少用时时返回 null。 */
-export const getTotalThinkingSeconds = (steps: Step[], now: number) => {
+/** 各思考块用时之和。有块缺少用时时返回 null。 */
+const getThinkingMilliseconds = (blocks: ThinkingPart[], now: number) => {
   let total = 0
-  for (const step of steps) {
-    if (step.type === 'thinking') {
-      for (const block of step.blocks) {
-        if (block.elapsedSeconds !== undefined) {
-          total += block.elapsedSeconds * 1000
-          continue
-        }
-        if (block.startedAt === undefined) {
-          return null
-        }
-        total += (block.endedAt ?? now) - block.startedAt
-      }
+  for (const block of blocks) {
+    if (block.elapsedSeconds !== undefined) {
+      total += block.elapsedSeconds * 1000
+      continue
     }
+    if (block.startedAt === undefined) {
+      return null
+    }
+    total += (block.endedAt ?? now) - block.startedAt
   }
-  return Math.max(1, Math.round(total / 1000))
+  return total
 }
 
 /** 折叠区标题 */
 export const getAreaTitle = (
+  message: AssistantMessage,
   view: ReplyView,
   streaming: boolean,
   now: number,
   hasResponse = view.answer !== null
 ) => {
   if (hasResponse) {
-    const count = getTotalThinkingSeconds(view.steps, now)
-    if (count === null) {
+    const blocks = view.steps.flatMap((step) => (step.type === 'thinking' ? step.blocks : []))
+    const elapsed = getThinkingMilliseconds(blocks, now)
+    if (elapsed === null) {
       return translate('thinkingSwitch')
     }
+    const count = Math.max(1, Math.round(elapsed / 1000))
     return translate(count === 1 ? 'messageThinkDuration' : 'messageThinkDurationPlural', { count })
   }
   if (!streaming) {
@@ -406,5 +405,11 @@ export const getAreaTitle = (
   if (last?.type === 'read_link' && last.links.some((link) => link.status === 'wip')) {
     return translate('readingLink')
   }
-  return translate('messageThinking')
+  const blocks = message.blocks.filter(
+    (block): block is ThinkingPart =>
+      block.type === 'thinking' &&
+      (block.startedAt !== undefined || block.elapsedSeconds !== undefined)
+  )
+  const elapsed = getThinkingMilliseconds(blocks, now) ?? 0
+  return translate('messageThinking', { count: Math.max(0, Math.floor(elapsed / 1000)) })
 }

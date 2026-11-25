@@ -81,14 +81,19 @@ export const finishOpenUiObservation = async (reply: AssistantMessage) => {
     .slice(reply.blocks.findLastIndex((block) => block.type !== 'text') + 1)
     .map((block) => (block.type === 'text' && !block.isTemplate ? block.text : ''))
     .join('')
-  const normalized = normalizeOpenUiDocument(text)
-  const parts = splitOpenUiReply(normalized ?? text).filter((part) => part.type === 'openui')
-  if (!parts.length) {
-    update('text', run)
-    return
-  }
   try {
     const { openUiProgramIssue } = await import('./library.js')
+    if (reply.openUiFormat === 'raw-document') {
+      const issue = openUiProgramIssue(text)
+      update(issue ? 'failed' : 'valid', run, issue ?? undefined)
+      return
+    }
+    const normalized = normalizeOpenUiDocument(text)
+    const parts = splitOpenUiReply(normalized ?? text).filter((part) => part.type === 'openui')
+    if (!parts.length) {
+      update('text', run)
+      return
+    }
     const issue = parts
       .map((part) =>
         part.tooLarge ? 'size' : !part.closed ? 'incomplete' : openUiProgramIssue(part.program)

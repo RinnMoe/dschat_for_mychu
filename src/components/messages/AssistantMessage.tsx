@@ -11,6 +11,7 @@ import {
   normalizeOpenUiDocument,
   proseFromOpenUiReply,
   splitOpenUiReply,
+  type ReplyPart,
 } from '../../services/openui/replyParts.js'
 import { openApiSettings } from '../settings/settingsDialogState.js'
 import { IconButton } from '../base/IconButton.js'
@@ -57,8 +58,19 @@ export const AssistantMessage = memo(function AssistantMessage({
   // 安全拒绝：已下发的思考与正文按协议丢弃，只显示模板答复。
   const refused = message.stopReason === 'refusal'
   const answer = refused ? null : view.answer
-  const document = answer && message.openUi ? normalizeOpenUiDocument(answer.text) : undefined
-  const rawParts = answer && message.openUi ? splitOpenUiReply(document ?? answer.text) : null
+  const rawDocument = message.openUiFormat === 'raw-document'
+  const document =
+    answer && message.openUi
+      ? rawDocument
+        ? answer.text
+        : normalizeOpenUiDocument(answer.text)
+      : undefined
+  const rawParts: ReplyPart[] | null =
+    answer && message.openUi
+      ? rawDocument
+        ? [{ type: 'openui', offset: 0, program: answer.text, closed: true, tooLarge: false }]
+        : splitOpenUiReply(document ?? answer.text)
+      : null
   const renderDocument =
     document !== undefined || rawParts?.some((part) => part.type === 'openui' && part.recovered)
   // Citation markers inserted into Markdown must stay outside the bare OpenUI program.

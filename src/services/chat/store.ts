@@ -2,7 +2,11 @@ import { create } from 'zustand'
 import { isEmbedded } from '../../mychu/host.js'
 import { createId } from '../../utils/id.js'
 import { ApiError, streamMessage } from '../api/client.js'
-import type { ChatModel, CreateMessageRequest } from '../api/types.js'
+import {
+  DEFAULT_REASONING_EFFORT,
+  type ChatModel,
+  type CreateMessageRequest,
+} from '../api/types.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
 import { cancelUpload, describeUploadError, uploadAttachment, useUploads } from '../attachments.js'
 import { useSettings } from '../settings.js'
@@ -36,6 +40,8 @@ import {
 
 /** deepseek-flash 同时支持深度思考与图片输入 */
 const MODEL: ChatModel = 'deepseek-flash'
+// DeepSeek Harness 的官方 API 路线默认上限。温度和 top_p 沿用服务端值。
+const MAX_OUTPUT_TOKENS = 256_000
 /** 所有生成请求统一携带的助手身份说明 */
 const ASSISTANT_IDENTITY = '你是 Yui，ProjectYui 的对话助手，由 DeepSeek 模型提供回答。'
 const MYCHU_SYSTEM_PROMPT = [
@@ -259,19 +265,20 @@ export const bindChatPersistence = () => {
   }
 }
 
-/** 按当前开关创建回复：深度思考对应 thinking，智能搜索控制 deepseek_web_search。 */
+/** 创建回复时保存推理档位和搜索开关。 */
 const createReply = (): AssistantMessage => {
-  const { thinking, search } = useSettings.getState()
+  const { reasoningMode, search } = useSettings.getState()
   return {
     id: createId(),
     role: 'assistant',
     createdAt: Date.now(),
     startedAt: Date.now(),
     model: MODEL,
-    thinking,
+    thinking: reasoningMode !== 'off',
+    reasoningEffort: reasoningMode === 'off' ? undefined : reasoningMode,
     search,
     openUi: true,
-    openUiFormat: 'document',
+    openUiFormat: 'raw-document',
     prefix: true,
     status: 'pending',
     blocks: [],
@@ -740,12 +747,19 @@ export const continueReply = (sessionId: string, messageId: string) => {
   ) {
     return
   }
-  const { thinking, search } = useSettings.getState()
+  const { reasoningMode, search } = useSettings.getState()
+  const effort =
+    previous.thinking === undefined
+      ? reasoningMode
+      : previous.thinking
+        ? (previous.reasoningEffort ?? DEFAULT_REASONING_EFFORT)
+        : 'off'
   const reply: AssistantMessage = {
     ...previous,
     // 未记录请求配置的回复，续写时使用默认模型和当前开关。
     model: previous.model ?? MODEL,
-    thinking: previous.thinking ?? thinking,
+    thinking: effort !== 'off',
+    reasoningEffort: effort === 'off' ? undefined : effort,
     search: previous.search ?? search,
     status: 'pending',
     stopReason: undefined,
@@ -996,7 +1010,7 @@ const waitForRetry = (attempt: number, signal: AbortSignal) =>
  */
 const streamReply = async (sessionId: string, initial: AssistantMessage, request: Request) => {
   const controller = new AbortController()
-  if (initial.openUiFormat === 'document') {
+  if (initial.openUiFormat) {
     beginOpenUiObservation(initial.id)
   }
   if (!getSession(sessionId)?.title) {
@@ -1039,7 +1053,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           ? identity +
             '\n\n' +
             (await import('../openui/library.js')).replyInstructions(
-              initial.openUiFormat !== 'document'
+              initial.openUiFormat === undefined
             )
           : identity
         controller.signal.throwIfAborted()
@@ -1050,7 +1064,11 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             model: initial.model ?? MODEL,
             system,
             messages,
+            max_tokens: MAX_OUTPUT_TOKENS,
             thinking: { type: initial.thinking ? 'enabled' : 'disabled' },
+            ...(initial.thinking
+              ? { output_config: { effort: initial.reasoningEffort ?? DEFAULT_REASONING_EFFORT } }
+              : {}),
             safety_check: SAFETY_CHECK,
             tools: serverTools(initial.search ?? false),
             ...(titleRequests.has(controller) ? { title: { enabled: true } } : {}),

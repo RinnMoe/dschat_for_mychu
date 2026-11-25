@@ -44,7 +44,7 @@ pnpm build
 OpenUI Lang 组件库和运行时来自 [Thesys Open Intelligent UI](https://github.com/thesysdev/open-intelligent-ui/tree/53df45b4231aabab1a0e932733e117937ff2b41c) 使用的 OpenUI 软件包。静态产物随附其 MIT 许可证。
 DeepSeek 仍通过现有 SSE 接口生成正文与界面。
 
-浏览器内本地拆除整份程序外的冗余 OpenUI 围栏，用官方解析器校验并显示可用部分。「会话统计 → 概览」可以查看本机累计的可靠性统计。
+新回复原样交给 OpenUI Renderer，由它解析和显示可用部分。「会话统计 → 概览」可以查看本机累计的可靠性统计。
 构建后运行 `node tool/openui-replay.mjs`，访问 `http://127.0.0.1:8103/` 检查试算、图表和异常回退。通过「围栏」或「异常」触发相应回放。
 
 ## 数据

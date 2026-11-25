@@ -9,6 +9,7 @@ export type MenuOption = {
   key: string
   label: string
   icon: ReactNode
+  checked?: boolean
   danger?: boolean
   onSelect: () => void
 }
@@ -116,7 +117,8 @@ export const Menu = ({
                 <button
                   key={option.key}
                   type="button"
-                  role="menuitem"
+                  role={option.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                  aria-checked={option.checked}
                   tabIndex={-1}
                   className={clsx(styles.option, option.danger && styles.danger)}
                   onClick={() => {

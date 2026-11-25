@@ -5,6 +5,9 @@
  */
 
 export type ChatModel = 'deepseek-flash' | 'deepseek-v4-pro'
+export const REASONING_EFFORTS = ['low', 'high', 'max'] as const
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number]
+export const DEFAULT_REASONING_EFFORT: ReasoningEffort = 'high'
 
 // ---------- 响应：内容块 ----------
 
@@ -195,7 +198,9 @@ export type CreateMessageRequest = {
   model: ChatModel
   system: string
   messages: MessageParam[]
+  max_tokens: number
   thinking: { type: 'enabled' | 'disabled' }
+  output_config?: { effort: ReasoningEffort }
   tools: (ClientTool | DeepseekWebSearchTool | DeepseekReadUrlTool)[]
   safety_check: { level: 'high' }
   title?: { enabled: boolean }
