@@ -1,29 +1,35 @@
 .header {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
+  justify-content: space-between;
+  gap: 8px;
   flex-shrink: 0;
   box-sizing: border-box;
   height: 60px;
   padding: 12px 10px 4px;
 }
 
-.header > :not(.title) {
-  pointer-events: auto;
+.left,
+.right {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
 }
 
-.backButton {
-  margin-inline-end: auto;
+.left > *,
+.right > * {
+  pointer-events: auto;
 }
 
 .title {
   flex: 1;
   min-width: 0;
-  margin: 0 12px;
+  margin: 0 4px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+  text-align: center;
   font: var(--dsw-font-s-strong-14);
   color: var(--dsw-alias-label-primary);
 }

@@ -1,28 +1,47 @@
 import { useSyncExternalStore } from 'react'
 import { useSettings, type ThemePreference } from '../services/settings.js'
-import { hostConfig } from '../mychu/host.js'
+import { hostConfig, isEmbedded } from '../mychu/host.js'
 import { applyMaterialTheme } from './materialTheme.js'
 
 export type Theme = 'light' | 'dark'
 
+declare global {
+  interface Window {
+    __MYCHU_THEME__?: {
+      apply: (theme: Theme, themeCss?: string) => void
+    }
+  }
+}
+
 const query = window.matchMedia('(prefers-color-scheme: dark)')
 let fixedTheme: Theme | undefined
+let hostTheme: Theme | undefined
+const hostThemeListeners = new Set<() => void>()
 
 const subscribeOsTheme = (listener: () => void) => {
   query.addEventListener('change', listener)
   return () => query.removeEventListener('change', listener)
 }
 
+const subscribeHostTheme = (listener: () => void) => {
+  hostThemeListeners.add(listener)
+  return () => {
+    hostThemeListeners.delete(listener)
+  }
+}
+
 const getOsTheme = (): Theme => (query.matches ? 'dark' : 'light')
+const getHostTheme = (): Theme | undefined => hostTheme
 
 const resolveTheme = (preference: ThemePreference, osTheme: Theme): Theme =>
   preference === 'system' ? osTheme : preference
 
-/** 当前实际生效的深浅色：手动选择优先，「跟随系统」时取系统设置 */
+/** 当前实际生效的深浅色：宿主显式主题或手动选择优先，「跟随系统」时取系统设置 */
 export const useTheme = (): Theme => {
   const preference = useSettings((state) => state.themePreference)
   const osTheme = useSyncExternalStore(subscribeOsTheme, getOsTheme)
-  return fixedTheme ?? resolveTheme(preference, osTheme)
+  const embeddedTheme = useSyncExternalStore(subscribeHostTheme, getHostTheme)
+  return fixedTheme ?? embeddedTheme ?? resolveTheme(preference, osTheme)
 }
 
 const syncPageBackground = () => {
@@ -58,8 +77,7 @@ let appliedTheme: Theme | null = null
 const HOST_THEME_STYLE_ID = 'mychu-host-theme'
 
 /** 宿主注入的 Material 3 色板；只覆盖语义变量，不改布局。 */
-const applyHostTheme = () => {
-  const css = hostConfig().themeCss
+const applyHostTheme = (css = hostConfig().themeCss) => {
   if (!css) {
     return
   }
@@ -73,7 +91,7 @@ const applyHostTheme = () => {
 }
 
 const syncTheme = () => {
-  const theme = resolveTheme(useSettings.getState().themePreference, getOsTheme())
+  const theme = hostTheme ?? resolveTheme(useSettings.getState().themePreference, getOsTheme())
   if (theme !== appliedTheme) {
     appliedTheme = theme
     applyTheme(theme)
@@ -86,6 +104,24 @@ export const setupTheme = (snapshot?: { theme: Theme; colors?: Record<string, st
     fixedTheme = snapshot.theme
     applyTheme(snapshot.theme, snapshot.colors)
     return
+  }
+  if (isEmbedded()) {
+    document.body.setAttribute('data-mychu-embedded', 'true')
+    const initial = hostConfig().theme
+    if (initial === 'light' || initial === 'dark') {
+      hostTheme = initial
+    }
+    window.__MYCHU_THEME__ = {
+      apply: (theme, themeCss) => {
+        if (themeCss) {
+          applyHostTheme(themeCss)
+        }
+        hostTheme = theme
+        appliedTheme = theme
+        applyTheme(theme)
+        hostThemeListeners.forEach((listener) => listener())
+      },
+    }
   }
   applyHostTheme()
   syncTheme()

@@ -54,6 +54,10 @@
   .inputContainer {
     padding-bottom: max(8px, env(safe-area-inset-bottom));
   }
+
+  :global(body[data-mychu-embedded='true']) .inputContainer {
+    padding-bottom: 8px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

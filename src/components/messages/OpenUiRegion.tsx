@@ -7,6 +7,7 @@ import { OpenUiDarkMode, hasOpenUiPreview, replyLibrary } from '../../services/o
 import { observeOpenUiPreview } from '../../services/openui/reliability.js'
 import { formatOpenUiFollowup, openUiFieldLabels } from '../../services/openui/followup.js'
 import { saveOpenUiState, sendOpenUiFollowup, useChatStore } from '../../services/chat/store.js'
+import { Button } from '../base/Button.js'
 import { showToast } from '../base/toastState.js'
 import styles from './OpenUiRegion.module.css'
 
@@ -143,12 +144,24 @@ export function OpenUiRegion({
       </div>
       {link && (
         <div className={styles.link}>
-          <a href={link.href} target="_blank" rel="noreferrer">
-            {t('openUiOpenLink', { host: link.hostname })}
-          </a>
-          <button type="button" onClick={() => setLink(null)}>
-            {t('cancel')}
-          </button>
+          <div className={styles.linkText}>
+            <span className={styles.linkHost}>{link.hostname}</span>
+            <span className={styles.linkHint}>{t('externalLinkHint')}</span>
+          </div>
+          <div className={styles.linkActions}>
+            <Button variant="outlined" size="s" onClick={() => setLink(null)}>
+              {t('cancel')}
+            </Button>
+            <a
+              className={styles.linkOpen}
+              href={link.href}
+              target="_blank"
+              rel="noreferrer"
+              onClick={() => setLink(null)}
+            >
+              {t('openUiOpenLink', { host: link.hostname })}
+            </a>
+          </div>
         </div>
       )}
     </>

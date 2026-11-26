@@ -93,35 +93,45 @@
   gap: 2px;
 }
 
-.balance {
-  position: relative;
-  flex-shrink: 0;
+.balanceRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   box-sizing: border-box;
-  min-width: 72px;
-  padding: 2px 20px;
-  text-align: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-secondary);
   font: inherit;
-  font-variant-numeric: tabular-nums;
-  font-size: 12px;
-  line-height: 20px;
+  font-size: 13px;
+  line-height: 18px;
+  text-align: left;
 }
 
-button.balance {
+button.balanceRow {
   cursor: pointer;
+
+  &:hover {
+    background: var(--dsw-alias-interactive-bg-active);
+  }
 }
 
-button.balance:hover {
-  background: var(--dsw-alias-interactive-bg-active);
+.balanceLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.balanceCurrency {
-  position: absolute;
-  inset-block-start: 2px;
-  inset-inline-start: 6px;
+.balanceValue {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
 }
 
 .newChat {
@@ -194,8 +204,11 @@ button.balance:hover {
 
 .bottom {
   display: flex;
+  flex-direction: column;
+  gap: 6px;
   flex-shrink: 0;
-  height: 64px;
+  padding: 8px 0 12px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
 }
 
 .settings {
@@ -347,7 +360,7 @@ button.balance:hover {
 
   .bottom {
     height: auto;
-    padding: 12px 0;
+    padding: 8px 0 12px;
   }
 
   .settings {

@@ -52,6 +52,10 @@
     padding: 0 16px env(safe-area-inset-bottom);
   }
 
+  :global(body[data-mychu-embedded='true']) .welcome {
+    padding-bottom: 0;
+  }
+
   .greeting {
     flex-shrink: 0;
     margin: auto 0;

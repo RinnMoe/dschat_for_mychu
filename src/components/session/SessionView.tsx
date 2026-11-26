@@ -24,7 +24,7 @@ export const SessionView = ({
   const isMobile = useIsMobile()
   const composerRef = useRef<HTMLDivElement>(null)
   const myChuLayout = usesMyChuLayout()
-  const title = myChuLayout ? undefined : session.title || t('untitledChat')
+  const title = myChuLayout ? session.title || undefined : session.title || t('untitledChat')
   const header = isMobile ? (
     <MobileHeader title={title} showNewChat />
   ) : (
