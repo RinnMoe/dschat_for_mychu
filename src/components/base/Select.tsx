@@ -1,7 +1,6 @@
 import clsx from 'clsx'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
-import { GlassBackdrop } from '../../app/liquidGlass.js'
 import { useAnchoredPosition, useDismiss } from './anchored.js'
 import { IconCheckOutline16, IconChevronDownOutline14 } from './icons.js'
 import styles from './Select.module.css'
@@ -65,11 +64,11 @@ export const Select = <T extends string>({
             <div
               ref={floatingRef}
               className={styles.menu}
+              data-frosted-popup=""
               style={position ?? undefined}
               role="listbox"
               aria-label={ariaLabel}
             >
-              <GlassBackdrop radius={12} />
               {options.map((option) => (
                 <div
                   key={option.value}

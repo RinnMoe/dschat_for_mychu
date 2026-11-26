@@ -1,7 +1,6 @@
 import clsx from 'clsx'
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { GlassBackdrop } from '../../app/liquidGlass.js'
 import { useAnchoredPosition, useDismiss } from './anchored.js'
 import styles from './Menu.module.css'
 
@@ -108,11 +107,11 @@ export const Menu = ({
               id={menuId}
               ref={floatingRef}
               className={styles.menu}
+              data-frosted-popup=""
               style={position ?? undefined}
               role="menu"
               onKeyDown={handleMenuKey}
             >
-              <GlassBackdrop radius={12} />
               {options.map((option) => (
                 <button
                   key={option.key}

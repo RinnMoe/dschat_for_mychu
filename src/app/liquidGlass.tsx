@@ -6,11 +6,7 @@ import { useTheme } from './theme.js'
 import './liquidGlass.css'
 
 const tint = 'var(--mychu-glass-tint)'
-const openUiTargets = [
-  '.openui-intelligent-popover',
-  '.openui-select-content',
-  '.openui-carousel-button .openui-icon-button',
-].join(', ')
+const openUiGlassControl = '.openui-carousel-button .openui-icon-button'
 let glassEnabled = false
 
 export function GlassLens({ children, className }: { children: ReactNode; className?: string }) {
@@ -48,19 +44,14 @@ export function GlassBackdrop({ radius, compact = false }: { radius?: number; co
 
 const currentScheme = () => (document.body.hasAttribute('data-ds-dark-theme') ? 'dark' : 'light')
 
-// OpenUI creates these controls and portalled surfaces. Add only an inert background layer.
+// The carousel controls keep their own inert glass layer. Popups use CSS on their surface.
 function decorateOpenUi(target: Element) {
   if (!(target instanceof HTMLElement) || target.querySelector(':scope > .mychu-glass-backdrop')) {
     return
   }
-  const isCarousel = target.matches('.openui-carousel-button .openui-icon-button')
   const layer = document.createElement('liquid-glass')
-  layer.className = clsx('mychu-glass-backdrop', isCarousel && 'mychu-glass-compact')
-  layer.shape = isCarousel ? 'capsule' : 'rect'
-  if (!isCarousel) {
-    layer.radius = parseFloat(getComputedStyle(target).borderTopLeftRadius) || 12
-    layer.lensing = 'off'
-  }
+  layer.className = 'mychu-glass-backdrop mychu-glass-compact'
+  layer.shape = 'capsule'
   layer.scheme = currentScheme()
   layer.tint = tint
   layer.setAttribute('aria-hidden', 'true')
@@ -87,10 +78,10 @@ export function setupLiquidGlass() {
         if (!(node instanceof HTMLElement) || !node.isConnected) {
           continue
         }
-        if (node.matches(openUiTargets)) {
+        if (node.matches(openUiGlassControl)) {
           decorateOpenUi(node)
         }
-        node.querySelectorAll(openUiTargets).forEach(decorateOpenUi)
+        node.querySelectorAll(openUiGlassControl).forEach(decorateOpenUi)
       }
     }
   })

@@ -55,6 +55,7 @@ export const Modal = ({
     >
       <div
         className={clsx(styles.content, className)}
+        data-frosted-popup="dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

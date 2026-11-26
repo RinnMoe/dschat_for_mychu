@@ -74,7 +74,7 @@ const titleRequests = new Set<AbortController>()
 type ChatState = {
   ready: boolean
   initError: boolean
-  /** 历史导入或全部删除期间锁定交互，提交成功前仍展示原有记录。 */
+  /** 全部删除期间锁定交互，提交成功前仍展示原有记录。 */
   clearingHistory: boolean
   /** 仅列表元数据，按 updatedAt 降序；流式消息更新不会改变此数组。 */
   sessions: SessionSummary[]

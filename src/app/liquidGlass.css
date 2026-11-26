@@ -105,15 +105,46 @@
   }
 }
 
-/* These overlays dim the whole page rather than render a material surface. */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and
   (background-color: color-mix(in srgb, white 50%, transparent)) {
   @media not (prefers-reduced-transparency: reduce) {
     @media not (forced-colors: active) {
       body {
-        --glass-dialog-scrim-filter: blur(2px);
+        --glass-dialog-scrim-filter: blur(5px);
         --glass-drag-scrim-filter: blur(10px);
         --glass-drag-scrim-fill: color-mix(in srgb, var(--dsw-alias-bg-layer-2) 70%, transparent);
+      }
+
+      @media not (prefers-contrast: more) {
+        body {
+          --popup-glass-opacity: 84%;
+        }
+
+        body[data-ds-dark-theme] {
+          --popup-glass-opacity: 82%;
+        }
+
+        /* Sample the page on the popup itself, before the translucent surface color is applied. */
+        body
+          :is(
+            [data-frosted-popup],
+            .openui-intelligent-popover,
+            .openui-select-content[role='listbox']
+          ) {
+          background-color: color-mix(
+            in srgb,
+            var(--popup-glass-fill, var(--dsw-specific-menu)) var(--popup-glass-opacity),
+            transparent
+          );
+          -webkit-backdrop-filter: var(--popup-glass-filter, blur(10px) saturate(1.12));
+          backdrop-filter: var(--popup-glass-filter, blur(10px) saturate(1.12));
+        }
+
+        /* The dialog scrim already blurs the page behind the card. */
+        body [data-frosted-popup='dialog'] {
+          --popup-glass-fill: var(--dsw-alias-bg-layer-2);
+          --popup-glass-filter: none;
+        }
       }
     }
   }
