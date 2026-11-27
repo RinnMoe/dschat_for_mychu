@@ -1,5 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
+declare global {
+  interface Window {
+    __MYCHU_KEYBOARD__?: {
+      setInset: (inset: number, animating?: boolean) => void
+    }
+  }
+}
+
 /** 窄于 768px 按移动端布局 */
 const query = window.matchMedia('not all and (min-width: 768px)')
 
@@ -54,11 +62,64 @@ export const useMobileViewport = (enabled: boolean) => {
     const viewport = window.visualViewport
     const inputSelector = 'textarea, input:not([type="file"])'
     let animationFrame = 0
+    let hostMode = false
+    let readyForTransition = false
+
     const reset = () => {
       frame.style.removeProperty('--app-viewport-height')
       frame.style.removeProperty('--app-viewport-top')
     }
+
+    const enableOverlayViewportMeta = () => {
+      const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
+      if (!meta) {
+        return
+      }
+      const content = meta.getAttribute('content') ?? ''
+      if (/interactive-widget\s*=/.test(content)) {
+        return
+      }
+      meta.setAttribute(
+        'content',
+        content
+          ? `${content},interactive-widget=overlays-content`
+          : 'interactive-widget=overlays-content'
+      )
+    }
+
+    const keyboardBridge = {
+      setInset: (rawInset: number, animating = false) => {
+        const inset = Number.isFinite(rawInset) && rawInset > 0 ? rawInset : 0
+        if (!hostMode) {
+          hostMode = true
+          enableOverlayViewportMeta()
+          frame.dataset.keyboardMode = 'host'
+          reset()
+        }
+        frame.dataset.keyboardAnimating = animating ? 'true' : 'false'
+        frame.dataset.keyboardTransition = !animating && readyForTransition ? 'true' : 'false'
+        frame.style.setProperty('--mychu-keyboard-inset', `${inset}px`)
+        if (window.scrollY !== 0 || window.scrollX !== 0) {
+          window.scrollTo(0, 0)
+        }
+      },
+    }
+    window.__MYCHU_KEYBOARD__ = keyboardBridge
+
+    const readyFrame = requestAnimationFrame(() => {
+      readyForTransition = true
+      if (!hostMode || frame.dataset.keyboardAnimating !== 'true') {
+        frame.dataset.keyboardTransition = 'true'
+      }
+    })
+
     const update = () => {
+      if (hostMode) {
+        if (window.scrollY !== 0 || window.scrollX !== 0) {
+          window.scrollTo(0, 0)
+        }
+        return
+      }
       // 双指缩放由浏览器处理，保持当前布局尺寸。
       if (viewport && viewport.scale !== 1) {
         return
@@ -97,12 +158,20 @@ export const useMobileViewport = (enabled: boolean) => {
     // 等点击和焦点切换完成，避免按钮移动、或切换输入框时短暂恢复全高。
     document.addEventListener('focusout', scheduleFrame)
     return () => {
+      cancelAnimationFrame(readyFrame)
       cancelAnimationFrame(animationFrame)
+      if (window.__MYCHU_KEYBOARD__ === keyboardBridge) {
+        delete window.__MYCHU_KEYBOARD__
+      }
       viewport?.removeEventListener('resize', schedule)
       viewport?.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)
       document.removeEventListener('focusin', onFocusIn)
       document.removeEventListener('focusout', scheduleFrame)
+      delete frame.dataset.keyboardMode
+      delete frame.dataset.keyboardAnimating
+      delete frame.dataset.keyboardTransition
+      frame.style.removeProperty('--mychu-keyboard-inset')
       reset()
     }
   }, [enabled])

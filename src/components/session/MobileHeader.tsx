@@ -9,14 +9,8 @@ import { closeHostPage, hasHostBridge } from '../../mychu/bridge.js'
 import { hostConfig } from '../../mychu/host.js'
 import styles from './MobileHeader.module.css'
 
-/** 移动端操作栏：返回居左，标题居中/自适应，新对话和菜单居右。 */
-export const MobileHeader = ({
-  title,
-  showNewChat = false,
-}: {
-  title?: string
-  showNewChat?: boolean
-}) => {
+/** 移动端操作栏：返回居左，新对话和菜单居右。 */
+export const MobileHeader = ({ showNewChat = false }: { showNewChat?: boolean }) => {
   const t = useTranslate()
   const showBack = hostConfig().embedded === true && hostConfig().showBack === true
   const canBack = showBack && hasHostBridge()
@@ -35,7 +29,6 @@ export const MobileHeader = ({
           </GlassLens>
         ) : null}
       </div>
-      {title !== undefined ? <div className={styles.title}>{title}</div> : null}
       <div className={styles.right}>
         {showNewChat ? (
           <GlassLens>

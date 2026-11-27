@@ -125,12 +125,7 @@ export const App = () => {
                 ) : null}
               </div>
             ) : session ? (
-              <SessionView
-                key={session.id}
-                session={session}
-                streaming={streaming}
-                siderCollapsed={siderCollapsed}
-              />
+              <SessionView key={session.id} session={session} streaming={streaming} />
             ) : (
               <Welcome />
             )}

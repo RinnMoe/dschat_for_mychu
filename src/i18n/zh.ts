@@ -176,7 +176,6 @@ export const zh = {
   retry: '重试',
   balanceLoading: '加载中',
   balanceRetry: '余额加载失败，重试',
-  balanceLabel: 'DeepSeek 余额',
   balanceShow: '显示余额',
   balanceHide: '隐藏余额，当前余额 {amount} 元',
   latestReminderLanguage: '中文',

@@ -182,7 +182,6 @@ export const en = {
   retry: 'Retry',
   balanceLoading: 'Loading…',
   balanceRetry: 'Could not load balance. Retry',
-  balanceLabel: 'DeepSeek balance',
   balanceShow: 'Show balance',
   balanceHide: 'Hide balance, current balance CNY {amount}',
   latestReminderLanguage: 'English',

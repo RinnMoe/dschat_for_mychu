@@ -36,36 +36,41 @@ export function SidebarBalance() {
     void refreshBalance()
   }, [])
 
+  const currency = (
+    <span className={styles.balanceCurrency} aria-hidden="true">
+      ￥
+    </span>
+  )
   if (amount === null && phase !== 'failed') {
     return (
-      <div className={styles.balanceRow} role="status">
-        <span className={styles.balanceLabel}>{t('balanceLabel')}</span>
-        <span className={styles.balanceValue}>{t('balanceLoading')}</span>
-      </div>
+      <span className={styles.balance} role="status">
+        {currency}
+        {t('balanceLoading')}
+      </span>
     )
   }
   if (amount === null) {
     return (
       <button
         type="button"
-        className={styles.balanceRow}
+        className={styles.balance}
         onClick={refreshBalance}
         aria-label={t('balanceRetry')}
       >
-        <span className={styles.balanceLabel}>{t('balanceLabel')}</span>
-        <span className={styles.balanceValue}>{t('retry')}</span>
+        {currency}
+        {t('retry')}
       </button>
     )
   }
   return (
     <button
       type="button"
-      className={styles.balanceRow}
+      className={styles.balance}
       aria-label={hidden ? t('balanceShow') : t('balanceHide', { amount })}
       onClick={() => useBalance.setState((state) => ({ hidden: !state.hidden }))}
     >
-      <span className={styles.balanceLabel}>{t('balanceLabel')}</span>
-      <span className={styles.balanceValue}>{hidden ? '￥***' : `￥${amount}`}</span>
+      {currency}
+      {hidden ? '***' : amount}
     </button>
   )
 }

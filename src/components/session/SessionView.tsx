@@ -1,7 +1,5 @@
-import clsx from 'clsx'
 import { useRef } from 'react'
 import { useIsMobile } from '../../app/viewport.js'
-import { useTranslate } from '../../i18n/index.js'
 import { usesMyChuLayout } from '../../mychu/host.js'
 import type { Session } from '../../services/chat/types.js'
 import { ChatInput } from '../chatInput/ChatInput.js'
@@ -14,26 +12,14 @@ import styles from './SessionView.module.css'
 export const SessionView = ({
   session,
   streaming,
-  siderCollapsed,
 }: {
   session: Session
   streaming: boolean
-  siderCollapsed: boolean
 }) => {
-  const t = useTranslate()
   const isMobile = useIsMobile()
   const composerRef = useRef<HTMLDivElement>(null)
   const myChuLayout = usesMyChuLayout()
-  const title = myChuLayout ? session.title || undefined : session.title || t('untitledChat')
-  const header = isMobile ? (
-    <MobileHeader title={title} showNewChat />
-  ) : (
-    <div className={styles.header}>
-      {title !== undefined && (
-        <div className={clsx(styles.title, siderCollapsed && styles.withCollapsedSider)}>{title}</div>
-      )}
-    </div>
-  )
+  const header = isMobile ? <MobileHeader showNewChat /> : <div className={styles.header} />
   return (
     <div className={styles.view}>
       <MessageList

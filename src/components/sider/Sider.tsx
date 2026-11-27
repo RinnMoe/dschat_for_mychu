@@ -24,7 +24,7 @@ import {
   type ConversationSearchHit,
 } from '../../services/chat/conversationSearch.js'
 
-import { isEmbedded } from '../../mychu/host.js'
+import { isEmbedded, usesMyChuLayout } from '../../mychu/host.js'
 import { closeMobileSider, useMobileSider } from './mobileSiderState.js'
 import { SessionItem } from './SessionItem.js'
 import { SidebarBalance } from './SidebarBalance.js'
@@ -34,6 +34,7 @@ import styles from './Sider.module.css'
 /** 会话侧栏在移动端显示为抽屉。 */
 export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
   const t = useTranslate()
+  const myChuLayout = usesMyChuLayout()
   const sessions = useChatStore((state) => state.sessions)
   const activeId = useChatStore((state) => state.activeId)
   const [now, setNow] = useState(Date.now)
@@ -112,6 +113,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
     <div className={clsx(styles.sider, mobile && styles.mobile)}>
       <div className={styles.top}>
         <div className={styles.topContent}>
+          {hasHostBridge() ? <SidebarBalance /> : null}
           {searching || searchClosing ? (
             <div
               className={styles.searchBox}
@@ -148,6 +150,20 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
               onClick={() => setSearching(true)}
             />
           )}
+          {!isEmbedded() || hasHostBridge() ? (
+            <IconButton
+              size="m"
+              icon={<IconSettingsOutline16 />}
+              tooltip={t('settings')}
+              tooltipPlacement="bottom"
+              onClick={() => {
+                if (mobile) {
+                  closeMobileSider()
+                }
+                openApiSettings()
+              }}
+            />
+          ) : null}
           <IconButton
             size="m"
             icon={mobile ? <IconCloseOutline16 /> : <IconPanelLeftOutline16 />}
@@ -200,22 +216,12 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
           </div>
         )}
       </div>
-      {!isEmbedded() || hasHostBridge() ? (
+      {myChuLayout ? null : (
         <div className={styles.bottom}>
-          {hasHostBridge() ? <SidebarBalance /> : null}
           <button
             type="button"
             className={styles.settings}
-            onClick={() => {
-              if (mobile) {
-                closeMobileSider()
-              }
-              if (isEmbedded()) {
-                openApiSettings()
-              } else {
-                openSettings('general')
-              }
-            }}
+            onClick={() => openSettings('general')}
           >
             <span className={styles.settingsIcon}>
               <IconSettingsOutline16 />
@@ -223,7 +229,7 @@ export const Sider = ({ mobile = false }: { mobile?: boolean }) => {
             <span className={styles.settingsLabel}>{t('settings')}</span>
           </button>
         </div>
-      ) : null}
+      )}
       {deleting ? (
         <Modal
           title={t('deleteSessionModalContentTitle')}
