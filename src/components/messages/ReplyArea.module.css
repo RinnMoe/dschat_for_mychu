@@ -351,3 +351,121 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.stepSegment {
+  margin-bottom: 6px;
+}
+
+.serverToolSegment {
+  margin-bottom: 6px;
+}
+
+.toolCard {
+  margin: 4px 0 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-markdown-small);
+}
+
+.toolCardFailed {
+  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent);
+  background: var(--dsw-alias-interactive-bg-hover-danger);
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.toolCardHeader,
+.toolCardToggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+.toolCardToggle:not(:disabled) {
+  cursor: pointer;
+}
+
+.toolCardIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--dsw-alias-brand-primary);
+}
+
+.toolCardFailed .toolCardIcon {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.toolCardTitle {
+  flex-shrink: 0;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.toolCardFailed .toolCardTitle {
+  color: inherit;
+}
+
+.toolCardValue {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolCardMeta {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.toolCardChevron {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.toolCardDetail {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+  font: var(--dsw-font-code-small, 12px/18px monospace);
+  overflow-x: auto;
+  max-height: 180px;
+}
+
+.planList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.planItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.planIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--dsw-alias-brand-primary);
+}
+
+.planTitle {
+  color: var(--dsw-alias-label-primary);
+}

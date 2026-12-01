@@ -3,12 +3,15 @@ import type {
   FileBlockParam,
   MessageParam,
   MessageStreamEvent,
+  MessageUsage,
   OutputBlockStart,
   TextBlockParam,
   ToolResultBlockParam,
 } from '../api/types.js'
 import type {
   AssistantMessage,
+  ClientToolResultPart,
+  ClientToolUsePart,
   FileAttachment,
   Message,
   ReplyBlock,
@@ -318,15 +321,68 @@ const toAssistantParam = (
   }
 }
 
+/** 返回尚未有对应 tool_result 的客户端工具调用（保持模型输出顺序）。 */
+export const getPendingToolUses = (blocks: ReplyBlock[]): ClientToolUsePart[] => {
+  const answered = new Set(
+    blocks
+      .filter((block): block is ClientToolResultPart => block.type === 'tool_result')
+      .map((block) => block.tool_use_id)
+  )
+  return blocks.filter(
+    (block): block is ClientToolUsePart => block.type === 'tool_use' && !answered.has(block.id)
+  )
+}
+
+/** 汇总多步请求的累计用量（不覆盖单步 context 估算所需的值）。 */
+export const mergeUsage = (
+  total: MessageUsage | undefined,
+  step: MessageUsage | undefined
+): MessageUsage | undefined => {
+  if (!step) {
+    return total
+  }
+  if (!total) {
+    return {
+      ...step,
+      ...(step.server_tool_use ? { server_tool_use: { ...step.server_tool_use } } : {}),
+    }
+  }
+  const serverToolUse =
+    total.server_tool_use || step.server_tool_use
+      ? {
+          web_search_requests:
+            (total.server_tool_use?.web_search_requests ?? 0) +
+            (step.server_tool_use?.web_search_requests ?? 0),
+          tool_search:
+            (total.server_tool_use?.tool_search ?? 0) +
+            (step.server_tool_use?.tool_search ?? 0),
+        }
+      : undefined
+  return {
+    input_tokens: total.input_tokens + step.input_tokens,
+    cache_creation_input_tokens:
+      total.cache_creation_input_tokens + step.cache_creation_input_tokens,
+    cache_read_input_tokens: total.cache_read_input_tokens + step.cache_read_input_tokens,
+    output_tokens: total.output_tokens + step.output_tokens,
+    ...(serverToolUse ? { server_tool_use: serverToolUse } : {}),
+  }
+}
+
 /**
  * 客户端工具轮次的请求参数：assistant(tool_use) 与 user(全部 tool_result)
  * 必须成组交替；tool_result 永远位于该 user 消息的内容前部。
+ * 未完成配对的孤立 tool_use 不会回传，避免中途停止后的后续轮次报错。
  * 普通回复仍走 toAssistantParam，避免改变既有思考/阅读链接行为。
  */
 const toToolParams = (
   blocks: ReplyBlock[],
   keepThinking: boolean
 ): MessageParam[] => {
+  const answeredIds = new Set(
+    blocks
+      .filter((block): block is ClientToolResultPart => block.type === 'tool_result')
+      .map((block) => block.tool_use_id)
+  )
   const params: MessageParam[] = []
   let content: AssistantBlockParam[] = []
   let text: TextBlockParam | null = null
@@ -375,20 +431,22 @@ const toToolParams = (
     }
     text = null
     if (block.type === 'thinking') {
-      if (keepThinking && block.thinking.trim()) {
+      if (keepThinking && block.thinking.trim() && block.signature) {
         content.push({
           type: 'thinking',
           thinking: block.thinking,
-          signature: block.signature ?? '',
+          signature: block.signature,
         })
       }
     } else if (block.type === 'tool_use') {
-      content.push({
-        type: 'tool_use',
-        id: block.id,
-        name: block.name,
-        input: block.input,
-      })
+      if (answeredIds.has(block.id)) {
+        content.push({
+          type: 'tool_use',
+          id: block.id,
+          name: block.name,
+          input: block.input,
+        })
+      }
     } else if (block.type === 'server_tool_use' && block.kind === 'read_link') {
       const { type, id, name, input, kind } = block
       content.push({ type, id, name, input, kind })

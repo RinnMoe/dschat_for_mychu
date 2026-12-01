@@ -216,4 +216,12 @@ export const en = {
     'Usage comes from the latest reported input token count. The window limit is a reference.',
   sessionStatsNoTokens: 'Token usage is unavailable.',
   sessionStatsNoContext: 'Context usage is unavailable.',
+  toolTimeLabel: 'Checked current time',
+  toolCalculateLabel: 'Calculated',
+  toolPlanLabel: 'Task plan',
+  toolValidateUiLabel: 'Validated interactive UI',
+  toolGenericLabel: 'Tool {name}',
+  toolStatusRunning: 'Running…',
+  toolStatusDone: 'Done',
+  toolStatusFailed: 'Failed',
 } satisfies Record<keyof typeof zh, string>

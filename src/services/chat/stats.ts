@@ -32,6 +32,8 @@ export const computeConversationStats = (session: Session): ConversationStats =>
   let cacheReadTokens = 0
   let cacheCreationTokens = 0
   let modelMs = 0
+  let toolMs = 0
+  let hasToolMs = false
   let ttftTotal = 0
   let ttftCount = 0
   let lastInputTokens = 0
@@ -41,15 +43,22 @@ export const computeConversationStats = (session: Session): ConversationStats =>
       rounds += 1
       continue
     }
-    steps += 1
-    const usage = message.usage
-    if (usage) {
-      inputTokens += usage.input_tokens
-      outputTokens += usage.output_tokens
-      cacheReadTokens += usage.cache_read_input_tokens
-      cacheCreationTokens += usage.cache_creation_input_tokens
+    steps += message.stepCount ?? 1
+    if (message.toolMs !== undefined) {
+      toolMs += Math.max(0, message.toolMs)
+      hasToolMs = true
+    }
+    const cumulativeUsage = message.totalUsage ?? message.usage
+    if (cumulativeUsage) {
+      inputTokens += cumulativeUsage.input_tokens
+      outputTokens += cumulativeUsage.output_tokens
+      cacheReadTokens += cumulativeUsage.cache_read_input_tokens
+      cacheCreationTokens += cumulativeUsage.cache_creation_input_tokens
+    }
+    const lastUsage = message.usage ?? message.totalUsage
+    if (lastUsage) {
       lastInputTokens =
-        usage.input_tokens + usage.cache_read_input_tokens + usage.cache_creation_input_tokens
+        lastUsage.input_tokens + lastUsage.cache_read_input_tokens + lastUsage.cache_creation_input_tokens
     }
     if (message.startedAt !== undefined && message.endedAt !== undefined) {
       modelMs += Math.max(0, message.endedAt - message.startedAt)
@@ -65,7 +74,7 @@ export const computeConversationStats = (session: Session): ConversationStats =>
     rounds,
     steps,
     modelMs,
-    toolMs: null,
+    toolMs: hasToolMs ? toolMs : null,
     ttftMs: ttftCount > 0 ? Math.round(ttftTotal / ttftCount) : null,
     tps: modelMs > 0 ? outputTokens / (modelMs / 1000) : null,
     totalTokens: inputTotal + outputTokens,

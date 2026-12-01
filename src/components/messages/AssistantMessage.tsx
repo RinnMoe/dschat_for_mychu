@@ -8,11 +8,13 @@ import { continueReply, regenerateReply } from '../../services/chat/store.js'
 import { stopReadAloud } from '../../services/speech/readAloud.js'
 import type { AssistantMessage as AssistantMessageType } from '../../services/chat/types.js'
 import {
+  isOpenUiDocument,
   normalizeOpenUiDocument,
   proseFromOpenUiReply,
   splitOpenUiReply,
   type ReplyPart,
 } from '../../services/openui/replyParts.js'
+import type { Source, TimelineSegment } from '../../services/chat/view.js'
 import { openApiSettings } from '../settings/settingsDialogState.js'
 import { IconButton } from '../base/IconButton.js'
 import { Button } from '../base/Button.js'
@@ -21,7 +23,7 @@ import { SiteThumbnails } from '../search/SiteLogo.js'
 import { toggleSearchPanel, useSearchPanel } from '../search/searchPanelState.js'
 import { ReadAloudButton } from './ReadAloudButton.js'
 import { CopyButton } from './CopyButton.js'
-import { ReplyArea } from './ReplyArea.js'
+import { ClientToolRow, ServerToolSegment, ThinkingStepBar } from './ReplyArea.js'
 import { useReplyView } from './useReplyView.js'
 import { OpenUiReplyBody } from './OpenUiReplyBody.js'
 import {
@@ -32,6 +34,94 @@ import {
 import styles from './AssistantMessage.module.css'
 
 const TOP_UP_URL = 'https://platform.deepseek.com/top_up'
+
+const MAYBE_OPENUI_PREFIX_RE =
+  /^r(?:o(?:o(?:t(?:\s*(?:=\s*(?:[A-Z]\w*(?:\s*\()?)?)?)?)?)?)?$/i
+
+const TextSegmentBody = ({
+  sessionId,
+  message,
+  segment,
+  sources,
+  streaming,
+  documentBody,
+}: {
+  sessionId: string
+  message: AssistantMessageType
+  segment: Extract<TimelineSegment, { type: 'text' }>
+  sources: Source[]
+  streaming: boolean
+  documentBody: React.RefObject<HTMLDivElement>
+}) => {
+  const rawDocument = message.openUiFormat === 'raw-document'
+  const trimmedStart = segment.text.trimStart()
+  const isFinalRawDoc = Boolean(
+    message.openUi && rawDocument && segment.isFinal && isOpenUiDocument(trimmedStart)
+  )
+  const unwrappedDoc =
+    message.openUi && !isFinalRawDoc && segment.isFinal
+      ? normalizeOpenUiDocument(segment.text)
+      : undefined
+  const holdingOpenUiPrefix = Boolean(
+    message.openUi &&
+      rawDocument &&
+      segment.isFinal &&
+      streaming &&
+      trimmedStart.length > 0 &&
+      trimmedStart.length <= 16 &&
+      MAYBE_OPENUI_PREFIX_RE.test(trimmedStart)
+  )
+  if (holdingOpenUiPrefix) {
+    return null
+  }
+  const renderDocument = isFinalRawDoc || unwrappedDoc !== undefined
+  let parts: ReplyPart[] | null = null
+  if (renderDocument) {
+    parts = [
+      {
+        type: 'openui',
+        offset: 0,
+        program: unwrappedDoc ?? segment.text,
+        closed: true,
+        tooLarge: false,
+      },
+    ]
+  } else if (message.openUi) {
+    const rawParts = splitOpenUiReply(segment.text)
+    const recoveredDocument = rawParts.some((part) => part.type === 'openui' && part.recovered)
+    const hasOpenUi = rawParts.some((part) => part.type === 'openui')
+    if (hasOpenUi) {
+      parts =
+        !recoveredDocument && segment.markdown !== segment.text
+          ? splitOpenUiReply(segment.markdown)
+          : rawParts
+    }
+  }
+  if (parts) {
+    return (
+      <OpenUiReplyBody
+        sessionId={sessionId}
+        messageId={message.id}
+        parts={parts}
+        bodyRef={segment.isFinal ? documentBody : undefined}
+        citationIndexes={segment.isFinal ? segment.citationIndexes : undefined}
+        streaming={streaming && segment.isFinal}
+        sources={sources}
+        savedState={message.openUiState}
+      />
+    )
+  }
+  return (
+    <Markdown
+      className="ds-assistant-message-main-content"
+      content={segment.markdown}
+      loading={streaming && segment.isFinal}
+      cacheKey={`${message.id}-${segment.key}`}
+      disableLink={false}
+      sources={sources}
+    />
+  )
+}
 
 export const AssistantMessage = memo(function AssistantMessage({
   sessionId,
@@ -57,67 +147,95 @@ export const AssistantMessage = memo(function AssistantMessage({
   const notice = streaming ? null : describeReply(message)
   // 安全拒绝：已下发的思考与正文按协议丢弃，只显示模板答复。
   const refused = message.stopReason === 'refusal'
-  const answer = refused ? null : view.answer
-  const rawDocument = message.openUiFormat === 'raw-document'
-  const document =
-    answer && message.openUi
-      ? rawDocument
-        ? answer.text
-        : normalizeOpenUiDocument(answer.text)
-      : undefined
-  const rawParts: ReplyPart[] | null =
-    answer && message.openUi
-      ? rawDocument
-        ? [{ type: 'openui', offset: 0, program: answer.text, closed: true, tooLarge: false }]
-        : splitOpenUiReply(document ?? answer.text)
-      : null
-  const renderDocument =
-    document !== undefined || rawParts?.some((part) => part.type === 'openui' && part.recovered)
-  // Citation markers inserted into Markdown must stay outside the bare OpenUI program.
-  const parts =
-    rawParts && answer && !renderDocument && answer.markdown !== answer.text
-      ? splitOpenUiReply(answer.markdown)
-      : rawParts
-  const prose = rawParts ? proseFromOpenUiReply(rawParts) : answer?.text
-  const responseText = [prose, notice?.presentation === 'response' ? notice.text : null]
+  const textSegments = refused
+    ? []
+    : view.segments.filter(
+        (segment): segment is Extract<TimelineSegment, { type: 'text' }> => segment.type === 'text'
+      )
+  const hasOpenUiDocument = Boolean(
+    message.openUi &&
+      textSegments.some(
+        (segment) =>
+          (message.openUiFormat === 'raw-document' &&
+            segment.isFinal &&
+            isOpenUiDocument(segment.text.trimStart())) ||
+          normalizeOpenUiDocument(segment.text) !== undefined ||
+          splitOpenUiReply(segment.text).some((part) => part.type === 'openui' && part.recovered)
+      )
+  )
+  const proseSegments = textSegments
+    .map((segment) =>
+      message.openUi ? proseFromOpenUiReply(splitOpenUiReply(segment.text)) : segment.text
+    )
+    .filter(Boolean)
+  const responseText = [...proseSegments, notice?.presentation === 'response' ? notice.text : null]
     .filter(Boolean)
     .join('\n\n')
-  const renderedText = renderDocument
-    ? () => documentBody.current?.innerText.trim() || notice?.text || ''
+  const renderedText = hasOpenUiDocument
+    ? () => {
+        const rendered = documentBody.current?.innerText.trim() ?? ''
+        return [...proseSegments.slice(0, -1), rendered || proseSegments.at(-1) || notice?.text || '']
+          .filter(Boolean)
+          .join('\n\n')
+      }
     : undefined
   const copyText = renderedText ?? (responseText || notice?.text)
   const readText = renderedText ?? responseText
-  const waiting = streaming && view.steps.length === 0 && !view.answer && !message.thinking
+  const waiting = streaming && view.segments.length === 0 && !message.thinking
   const summaryEntry = `${message.id}-summary`
   return (
     <div className={styles.message}>
-      {refused ? null : (
-        <ReplyArea
-          message={message}
-          view={view}
-          streaming={streaming}
-          hasResponse={!!renderDocument || !!responseText}
-        />
-      )}
-      {answer && parts ? (
-        <OpenUiReplyBody
-          sessionId={sessionId}
+      {refused
+        ? null
+        : view.segments.map((segment, index) => {
+            switch (segment.type) {
+              case 'thinking':
+                return (
+                  <ThinkingStepBar
+                    key={segment.key}
+                    messageId={message.id}
+                    stepKey={segment.key}
+                    blocks={segment.blocks}
+                    streaming={streaming}
+                    active={segment.active}
+                  />
+                )
+              case 'client_tool':
+                return <ClientToolRow key={segment.key} step={segment} />
+              case 'search':
+              case 'open':
+              case 'find':
+              case 'read_link':
+                return (
+                  <ServerToolSegment
+                    key={segment.type === 'search' ? segment.key : `${segment.type}-${index}`}
+                    step={segment}
+                    message={message}
+                    sources={view.sources}
+                    streaming={streaming}
+                  />
+                )
+              case 'text':
+                return (
+                  <TextSegmentBody
+                    key={segment.key}
+                    sessionId={sessionId}
+                    message={message}
+                    segment={segment}
+                    sources={view.sources}
+                    streaming={streaming}
+                    documentBody={documentBody}
+                  />
+                )
+            }
+          })}
+      {!refused && streaming && view.segments.length === 0 && message.thinking ? (
+        <ThinkingStepBar
           messageId={message.id}
-          parts={parts}
-          bodyRef={renderDocument ? documentBody : undefined}
-          citationIndexes={renderDocument ? answer.citationIndexes : undefined}
-          streaming={streaming}
-          sources={view.sources}
-          savedState={message.openUiState}
-        />
-      ) : answer ? (
-        <Markdown
-          className="ds-assistant-message-main-content"
-          content={answer.markdown}
-          loading={streaming}
-          cacheKey={message.id}
-          disableLink={false}
-          sources={view.sources}
+          stepKey="pending"
+          blocks={[{ type: 'thinking', thinking: '', startedAt: message.startedAt }]}
+          streaming
+          active
         />
       ) : null}
       {waiting ? (

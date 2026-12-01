@@ -1,11 +1,17 @@
 import { create } from 'zustand'
 import { isEmbedded } from '../../mychu/host.js'
 import { createId } from '../../utils/id.js'
+import {
+  AGENT_SYSTEM_INSTRUCTIONS,
+  clientToolSchemas,
+  executeClientTool,
+} from '../agent/tools.js'
 import { ApiError, streamMessage } from '../api/client.js'
 import {
   DEFAULT_REASONING_EFFORT,
   type ChatModel,
   type CreateMessageRequest,
+  type MessageUsage,
 } from '../api/types.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
 import { cancelUpload, describeUploadError, uploadAttachment, useUploads } from '../attachments.js'
@@ -25,8 +31,11 @@ import {
   applyEvent,
   canContinueReply,
   getContextRounds,
+  getPendingToolUses,
+  mergeUsage,
   settleReply,
   toRequestMessages,
+  toToolContinuationMessages,
 } from './reply.js'
 import {
   toSessionSummary,
@@ -56,6 +65,8 @@ const SAFETY_CHECK = { level: 'high' } as const
 const FILE_RETRY_LIMIT = 2
 /** 退避基数，第 n 次重试等待 2^n 倍；连续失败达到上限就放弃，把原始报错展示出来 */
 const FILE_RETRY_BASE_DELAY = 1000
+/** 单次用户提问最多执行的助手推理-工具步数 */
+const MAX_AGENT_STEPS = 8
 
 /** 阅读链接始终开启，智能搜索开关控制是否另行声明搜索工具（含边想边搜）。 */
 const serverTools = (search: boolean): CreateMessageRequest['tools'] => {
@@ -1031,6 +1042,9 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
       /** 附件补齐前出错属于上传失败，请求还没有发出 */
       let preparing = true
       let receivedContent = false
+      let currentStep = 0
+      let completedUsage = reply.totalUsage
+      let currentStepUsage: MessageUsage | undefined
       try {
         const prepared = await prepareFiles(sessionId, request, controller.signal)
         preparing = false
@@ -1041,69 +1055,141 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         reply = { ...reply, latestReminder }
         updateReply(sessionId, reply)
         persist(sessionId)
-        const messages = toRequestMessages(
-          prepared.history,
-          prepared.question,
-          prepared.prefix,
-          initial.thinking ?? false,
-          latestReminder
-        )
         const identity = isEmbedded() ? MYCHU_SYSTEM_PROMPT : ASSISTANT_IDENTITY
-        const system = initial.openUi
+        const baseSystem = initial.openUi
           ? identity +
             '\n\n' +
             (await import('../openui/library.js')).replyInstructions(
               initial.openUiFormat === undefined
             )
           : identity
-        controller.signal.throwIfAborted()
-        const apiKey = useSettings.getState().apiKey ?? ''
-        const events = streamMessage(
-          apiKey,
-          {
-            model: initial.model ?? MODEL,
-            system,
-            messages,
-            max_tokens: MAX_OUTPUT_TOKENS,
-            thinking: { type: initial.thinking ? 'enabled' : 'disabled' },
-            ...(initial.thinking
-              ? { output_config: { effort: initial.reasoningEffort ?? DEFAULT_REASONING_EFFORT } }
-              : {}),
-            safety_check: SAFETY_CHECK,
-            tools: serverTools(initial.search ?? false),
-            ...(titleRequests.has(controller) ? { title: { enabled: true } } : {}),
-          },
-          controller.signal
-        )
-        const blockIndexes = new Map<number, number>()
-        for await (const event of events) {
-          receivedContent ||= event.type === 'content_block_start'
-          if (event.type === 'content_block_start' && reply.firstTokenAt === undefined) {
-            reply = { ...reply, firstTokenAt: Date.now() }
+        const system = `${baseSystem}\n\n${AGENT_SYSTEM_INSTRUCTIONS}`
+
+        for (let step = 0; step < MAX_AGENT_STEPS; step += 1) {
+          currentStep = step
+          currentStepUsage = undefined
+          const isLastStep = step === MAX_AGENT_STEPS - 1
+          reply = { ...reply, stepCount: (reply.stepCount ?? 0) + 1 }
+          const messages =
+            step === 0
+              ? toRequestMessages(
+                  prepared.history,
+                  prepared.question,
+                  prepared.prefix,
+                  initial.thinking ?? false,
+                  latestReminder
+                )
+              : toToolContinuationMessages(prepared.history, prepared.question, reply, latestReminder)
+          controller.signal.throwIfAborted()
+          const apiKey = useSettings.getState().apiKey ?? ''
+          const tools = isLastStep
+            ? serverTools(initial.search ?? false)
+            : [...serverTools(initial.search ?? false), ...clientToolSchemas()]
+          const events = streamMessage(
+            apiKey,
+            {
+              model: initial.model ?? MODEL,
+              system,
+              messages,
+              max_tokens: MAX_OUTPUT_TOKENS,
+              thinking: { type: initial.thinking ? 'enabled' : 'disabled' },
+              ...(initial.thinking
+                ? { output_config: { effort: initial.reasoningEffort ?? DEFAULT_REASONING_EFFORT } }
+                : {}),
+              safety_check: SAFETY_CHECK,
+              tools,
+              ...(step === 0 && titleRequests.has(controller) ? { title: { enabled: true } } : {}),
+            },
+            controller.signal
+          )
+          const blockIndexes = new Map<number, number>()
+          for await (const event of events) {
+            receivedContent ||= event.type === 'content_block_start'
+            if (event.type === 'content_block_start' && reply.firstTokenAt === undefined) {
+              reply = { ...reply, firstTokenAt: Date.now() }
+            }
+            if (event.type === 'message_start' && event.message.usage) {
+              currentStepUsage = event.message.usage
+            } else if (event.type === 'message_delta' && event.usage) {
+              currentStepUsage = event.usage
+            }
+            if (
+              step === 0 &&
+              event.type === 'message_delta' &&
+              (event.delta.stop_reason === 'end_turn' || event.delta.stop_reason === 'max_tokens') &&
+              event.delta.title?.trim() &&
+              titleRequests.has(controller) &&
+              !controller.signal.aborted &&
+              !get().clearingHistory
+            ) {
+              const title = event.delta.title.trim()
+              updateSession(sessionId, (session) =>
+                session.title ? session : { ...session, title }
+              )
+              titleRequests.delete(controller)
+            }
+            reply = applyEvent(reply, event, Date.now(), blockIndexes)
+            const totalUsage = mergeUsage(completedUsage, currentStepUsage)
+            if (totalUsage) {
+              reply = { ...reply, totalUsage }
+            }
+            if (document.visibilityState === 'hidden') {
+              flush()
+            } else {
+              frame ||= requestAnimationFrame(flush)
+            }
           }
-          if (
-            event.type === 'message_delta' &&
-            (event.delta.stop_reason === 'end_turn' || event.delta.stop_reason === 'max_tokens') &&
-            event.delta.title?.trim() &&
-            titleRequests.has(controller) &&
-            !controller.signal.aborted &&
-            !get().clearingHistory
-          ) {
-            const title = event.delta.title.trim()
-            updateSession(sessionId, (session) => (session.title ? session : { ...session, title }))
-            titleRequests.delete(controller)
+          controller.signal.throwIfAborted()
+          completedUsage = mergeUsage(completedUsage, currentStepUsage)
+          if (completedUsage) {
+            reply = { ...reply, totalUsage: completedUsage }
           }
-          reply = applyEvent(reply, event, Date.now(), blockIndexes)
-          if (document.visibilityState === 'hidden') {
-            flush()
-          } else {
-            frame ||= requestAnimationFrame(flush)
+          currentStepUsage = undefined
+
+          const pendingTools = reply.stopReason === 'tool_use' ? getPendingToolUses(reply.blocks) : []
+          if (pendingTools.length === 0 || isLastStep) {
+            break
           }
+          flush()
+          for (const tool of pendingTools) {
+            const toolStart = Date.now()
+            const result = await executeClientTool(tool.name, tool.input, {
+              signal: controller.signal,
+              sessionId,
+              stepIndex: step,
+            })
+            controller.signal.throwIfAborted()
+            const elapsedMs = Math.max(0, Date.now() - toolStart)
+            reply = {
+              ...reply,
+              toolMs: (reply.toolMs ?? 0) + elapsedMs,
+              blocks: [
+                ...reply.blocks,
+                {
+                  type: 'tool_result',
+                  tool_use_id: tool.id,
+                  content: JSON.stringify(result.output),
+                  status: result.status,
+                },
+              ],
+            }
+            if (document.visibilityState === 'hidden') {
+              flush()
+            } else {
+              frame ||= requestAnimationFrame(flush)
+            }
+          }
+          reply = { ...reply, stopReason: undefined, stopDetails: undefined }
+          persist(sessionId)
         }
-        controller.signal.throwIfAborted()
+
         reply = settleReply(reply, 'done', Date.now())
         break
       } catch (error) {
+        const finalUsage = mergeUsage(completedUsage, currentStepUsage)
+        if (finalUsage) {
+          reply = { ...reply, totalUsage: finalUsage }
+        }
         if (controller.signal.aborted) {
           reply = settleReply(reply, 'stopped', Date.now())
           break
@@ -1117,8 +1203,9 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           })
           break
         }
-        // 附件失效：重新补传后重发。收到过内容块（含丢弃的客户端工具）后不自动重发。
+        // 附件失效：仅在首步未收到内容时重新补传后重发。
         if (
+          currentStep === 0 &&
           attempt < FILE_RETRY_LIMIT &&
           !receivedContent &&
           reuploadInvalidatedFiles(sessionId, request, error)

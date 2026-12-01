@@ -14,11 +14,23 @@ import {
   IconSearchWarningOutline16,
   IconThinkOutline16,
 } from '../base/icons.js'
-import type { AssistantMessage } from '../../services/chat/types.js'
+import {
+  MdBuild,
+  MdCalculate,
+  MdCheckCircleOutline,
+  MdChecklist,
+  MdErrorOutline,
+  MdRadioButtonChecked,
+  MdRadioButtonUnchecked,
+  MdSchedule,
+  MdWidgets,
+} from 'react-icons/md'
+import type { AssistantMessage, ThinkingPart } from '../../services/chat/types.js'
 import {
   getAreaTitle,
   isDeepSearchKind,
   isImageSearchKind,
+  type ClientToolStep,
   type FindStep,
   type OpenStep,
   type PageItem,
@@ -425,6 +437,281 @@ const FindRow = ({ step, isLast }: { step: FindStep; isLast: boolean }) => {
     </ToolRow>
   )
 }
+
+const getStepThinkingMs = (blocks: ThinkingPart[], now: number): number | null => {
+  let total = 0
+  for (const block of blocks) {
+    if (block.elapsedSeconds !== undefined) {
+      total += block.elapsedSeconds * 1000
+      continue
+    }
+    if (block.startedAt === undefined) {
+      return null
+    }
+    total += (block.endedAt ?? now) - block.startedAt
+  }
+  return total
+}
+
+/** 单步思考折叠条：进行中实时轮播计时与尾部预览；完成后默认折叠，点击展开该步思考正文。 */
+export const ThinkingStepBar = memo(function ThinkingStepBar({
+  messageId,
+  stepKey: keyId,
+  blocks,
+  streaming,
+  active,
+}: {
+  messageId: string
+  stepKey: string
+  blocks: ThinkingPart[]
+  streaming: boolean
+  active: boolean
+}) {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const tickerActive = streaming && active
+  useTicker(tickerActive, 1000)
+
+  const markdown = blocks.map((block) => block.thinking).join('')
+  const elapsedMs = getStepThinkingMs(blocks, Date.now())
+  let label: string
+  if (tickerActive) {
+    const seconds = Math.max(0, Math.floor((elapsedMs ?? 0) / 1000))
+    label = t('messageThinking', { count: seconds })
+  } else if (
+    !streaming &&
+    blocks.some((block) => block.startedAt !== undefined && block.endedAt === undefined)
+  ) {
+    label = t('messageThinkStopped')
+  } else if (elapsedMs === null) {
+    label = t('thinkingSwitch')
+  } else {
+    const seconds = Math.max(1, Math.round(elapsedMs / 1000))
+    label = t(seconds === 1 ? 'messageThinkDuration' : 'messageThinkDurationPlural', {
+      count: seconds,
+    })
+  }
+
+  const preview = tickerActive && !open ? markdown.trim() : ''
+  const stopped = !streaming && !active && blocks.some((b) => b.endedAt === undefined)
+
+  return (
+    <div className={styles.stepSegment}>
+      <button
+        type="button"
+        className={styles.title}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span className={styles.titleRow}>
+          <span className={clsx(styles.titleIcon, stopped && styles.stoppedIcon)}>
+            <IconThinkOutline16 />
+          </span>
+          <span className={clsx(styles.titleText, tickerActive && styles.shimmer)}>{label}</span>
+          {open ? <IconChevronDownOutline14 /> : <IconChevronRightOutline14 />}
+        </span>
+        {preview ? <ThinkingPreview text={preview} /> : null}
+      </button>
+      {open && markdown.trim() ? (
+        <div className={styles.steps}>
+          <ContentItem isLast active={tickerActive}>
+            <Markdown
+              content={markdown}
+              loading={tickerActive}
+              cacheKey={`${messageId}-${keyId}`}
+              disableLink
+            />
+          </ContentItem>
+        </div>
+      ) : null}
+    </div>
+  )
+})
+
+const parseToolOutput = (content: string | undefined): Record<string, unknown> | null => {
+  if (!content) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(content)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null
+  } catch {
+    return null
+  }
+}
+
+type PlanStepEntry = { title: string; status: 'pending' | 'in_progress' | 'done' }
+
+const readPlanSteps = (
+  input: Record<string, unknown>,
+  output: Record<string, unknown> | null
+): { summary?: string; steps: PlanStepEntry[] } => {
+  const source = output ?? input
+  const rawSteps = Array.isArray(source.steps) ? source.steps : []
+  const steps = rawSteps.flatMap((item): PlanStepEntry[] => {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) {
+      return []
+    }
+    const record = item as Record<string, unknown>
+    const title = typeof record.title === 'string' ? record.title.trim() : ''
+    if (!title) {
+      return []
+    }
+    const status =
+      record.status === 'in_progress' || record.status === 'done' ? record.status : 'pending'
+    return [{ title, status }]
+  })
+  const summary = typeof source.summary === 'string' ? source.summary.trim() : undefined
+  return { summary, steps }
+}
+
+/** 交错时间线中的本地客户端工具卡片（时间/计算/规划/校验等）。 */
+export const ClientToolRow = memo(function ClientToolRow({ step }: { step: ClientToolStep }) {
+  const t = useTranslate()
+  const [expanded, setExpanded] = useState(false)
+  const output = parseToolOutput(step.result?.content)
+  const wip = step.status === 'wip'
+  const failed = step.status === 'failed'
+
+  if (step.name === 'plan_steps') {
+    const plan = readPlanSteps(step.input, output)
+    return (
+      <div className={clsx(styles.toolCard, failed && styles.toolCardFailed)}>
+        <div className={styles.toolCardHeader}>
+          <span className={styles.toolCardIcon}>
+            <MdChecklist size={15} />
+          </span>
+          <span className={styles.toolCardTitle}>
+            {plan.summary || t('toolPlanLabel')}
+          </span>
+          <span className={styles.toolCardMeta}>
+            {wip ? t('toolStatusRunning') : `${plan.steps.length}`}
+          </span>
+        </div>
+        {plan.steps.length > 0 ? (
+          <ul className={styles.planList}>
+            {plan.steps.map((item, idx) => (
+              <li key={`${idx}-${item.title}`} className={styles.planItem}>
+                <span className={styles.planIcon}>
+                  {item.status === 'done' ? (
+                    <MdCheckCircleOutline size={14} />
+                  ) : item.status === 'in_progress' ? (
+                    <MdRadioButtonChecked size={14} />
+                  ) : (
+                    <MdRadioButtonUnchecked size={14} />
+                  )}
+                </span>
+                <span className={styles.planTitle}>{item.title}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    )
+  }
+
+  let icon: ReactNode = <MdBuild size={15} />
+  let title = t('toolGenericLabel', { name: step.name })
+  let valueText = ''
+
+  if (step.name === 'calculate') {
+    icon = <MdCalculate size={15} />
+    title = t('toolCalculateLabel')
+    const expr = typeof step.input.expression === 'string' ? step.input.expression.trim() : ''
+    if (wip) {
+      valueText = expr
+    } else if (failed) {
+      valueText = typeof output?.error === 'string' ? output.error : t('toolStatusFailed')
+    } else if (output?.formatted !== undefined) {
+      valueText = expr ? `${expr} = ${String(output.formatted)}` : String(output.formatted)
+    }
+  } else if (step.name === 'get_current_time') {
+    icon = <MdSchedule size={15} />
+    title = t('toolTimeLabel')
+    if (wip) {
+      valueText = t('toolStatusRunning')
+    } else if (failed) {
+      valueText = typeof output?.error === 'string' ? output.error : t('toolStatusFailed')
+    } else if (output) {
+      const base = [output.localDate, output.weekday, output.localTime].filter(Boolean).join(' ')
+      const extra =
+        output.daysUntilTarget !== undefined
+          ? ` (${String(output.targetDate ?? '')}: ${String(output.daysUntilTarget)}d)`
+          : output.offsetDate !== undefined
+            ? ` -> ${String(output.offsetDate)}`
+            : ''
+      valueText = `${base}${extra}`.trim()
+    }
+  } else if (step.name === 'validate_openui') {
+    icon = <MdWidgets size={15} />
+    title = t('toolValidateUiLabel')
+    if (wip) {
+      valueText = t('toolStatusRunning')
+    } else if (failed) {
+      valueText = typeof output?.error === 'string' ? output.error : t('toolStatusFailed')
+    } else if (output) {
+      valueText = output.valid === true ? t('toolStatusDone') : String(output.issue ?? t('toolStatusFailed'))
+    }
+  } else if (wip) {
+    valueText = t('toolStatusRunning')
+  } else if (failed) {
+    valueText = t('toolStatusFailed')
+  } else {
+    valueText = t('toolStatusDone')
+  }
+
+  const hasDetail = Object.keys(step.input).length > 0 || output !== null
+  return (
+    <div className={clsx(styles.toolCard, failed && styles.toolCardFailed)}>
+      <button
+        type="button"
+        className={styles.toolCardToggle}
+        aria-expanded={hasDetail ? expanded : undefined}
+        disabled={!hasDetail}
+        onClick={() => hasDetail && setExpanded((prev) => !prev)}
+      >
+        <span className={styles.toolCardIcon}>
+          {failed ? <MdErrorOutline size={15} /> : icon}
+        </span>
+        <span className={styles.toolCardTitle}>{title}</span>
+        {valueText ? (
+          <span className={clsx(styles.toolCardValue, wip && styles.shimmer)}>{valueText}</span>
+        ) : null}
+        {hasDetail ? (
+          <span className={styles.toolCardChevron}>
+            {expanded ? <IconChevronDownOutline14 /> : <IconChevronRightOutline14 />}
+          </span>
+        ) : null}
+      </button>
+      {expanded && hasDetail ? (
+        <pre className={styles.toolCardDetail}>
+          {JSON.stringify({ input: step.input, ...(output ? { output } : {}) }, null, 2)}
+        </pre>
+      ) : null}
+    </div>
+  )
+})
+
+/** 交错时间线中的服务端工具（搜索 / 浏览页面 / 页内查找 / 阅读链接）。 */
+export const ServerToolSegment = memo(function ServerToolSegment({
+  step,
+  message,
+  sources,
+  streaming,
+}: {
+  step: SearchStep | OpenStep | FindStep | ReadLinkStep
+  message: AssistantMessage
+  sources: Source[]
+  streaming: boolean
+}) {
+  return (
+    <div className={styles.serverToolSegment}>
+      <StepItem step={step} message={message} sources={sources} streaming={streaming} isLast />
+    </div>
+  )
+})
 
 /** 阅读用户消息中的链接：视图只保留仍在读取的链接。 */
 const ReadLinkRow = ({ step, isLast }: { step: ReadLinkStep; isLast: boolean }) => {

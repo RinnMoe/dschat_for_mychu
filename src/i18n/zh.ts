@@ -209,4 +209,12 @@ export const zh = {
   sessionStatsContextExplanation: '占用取自最近一次响应报告的输入 Token，窗口上限仅供参考。',
   sessionStatsNoTokens: '暂无 Token 用量数据。',
   sessionStatsNoContext: '暂无上下文用量数据。',
+  toolTimeLabel: '读取当前时间',
+  toolCalculateLabel: '数值计算',
+  toolPlanLabel: '任务规划',
+  toolValidateUiLabel: '校验交互界面',
+  toolGenericLabel: '调用工具 {name}',
+  toolStatusRunning: '执行中…',
+  toolStatusDone: '已完成',
+  toolStatusFailed: '执行失败',
 } as const

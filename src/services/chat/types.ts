@@ -121,8 +121,12 @@ export type AssistantMessage = MessageBranch & {
   blocks: ReplyBlock[]
   stopReason?: StopReason
   stopDetails?: StopDetails
-  /** 最近一次请求的用量，续写后更新 */
+  /** 最近一次请求的用量，续写或最后一步后更新 */
   usage?: MessageUsage
+  /** 多步对话流的总步数、客户端工具总耗时与全部步骤累计用量 */
+  stepCount?: number
+  toolMs?: number
+  totalUsage?: MessageUsage
   /** 本轮请求开始、首个内容块到达和结束时间，用于会话统计。 */
   startedAt?: number
   firstTokenAt?: number

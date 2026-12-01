@@ -7,7 +7,11 @@ import type {
   WebSearchResult,
   WebSearchToolResultBlock,
 } from '../api/types.js'
-import type { AssistantMessage, ThinkingPart } from './types.js'
+import type {
+  AssistantMessage,
+  ClientToolResultPart,
+  ThinkingPart,
+} from './types.js'
 
 /**
  * 由回复的内容块推导界面需要的结构：思考与工具步骤的时间线、带引用角标的正文、可引用的来源列表。
@@ -67,10 +71,39 @@ export type ThinkingStep = { type: 'thinking'; key: string; blocks: ThinkingPart
 /** 工具调用前输出的说明文字 */
 export type PreambleStep = { type: 'text'; key: string; markdown: string }
 
+/** 客户端工具调用及匹配结果的展示步骤 */
+export type ClientToolStep = {
+  type: 'client_tool'
+  key: string
+  id: string
+  name: string
+  input: Record<string, unknown>
+  result?: ClientToolResultPart
+  status: ToolStatus
+}
+
 export type Step = SearchStep | OpenStep | FindStep | ReadLinkStep | ThinkingStep | PreambleStep
+
+/** 按消息块真实发生顺序交错排列的时间线片段（思考 / 阶段正文 / 工具调用）。 */
+export type TimelineSegment =
+  | { type: 'thinking'; key: string; blocks: ThinkingPart[]; active: boolean }
+  | {
+      type: 'text'
+      key: string
+      markdown: string
+      text: string
+      citationIndexes: number[]
+      isFinal: boolean
+    }
+  | ClientToolStep
+  | SearchStep
+  | OpenStep
+  | FindStep
+  | ReadLinkStep
 
 export type ReplyView = {
   steps: Step[]
+  segments: TimelineSegment[]
   /** 最后一个思考或工具块之后的正文；markdown 里在引用处插入了 [citation:N] */
   answer: { markdown: string; text: string; citationIndexes: number[] } | null
   /** 正文引用可指向的全部来源，按编号排列 */
@@ -184,17 +217,22 @@ const joinTextBlocks = (
 
 export const buildReplyView = (reply: AssistantMessage, streaming: boolean): ReplyView => {
   const results = new Map<string, WebSearchToolResultBlock | WebFetchToolResultBlock>()
+  const clientResults = new Map<string, ClientToolResultPart>()
   for (const block of reply.blocks) {
     if (block.type === 'web_search_tool_result' || block.type === 'web_fetch_tool_result') {
       results.set(block.tool_use_id, block)
+    } else if (block.type === 'tool_result') {
+      clientResults.set(block.tool_use_id, block)
     }
   }
 
   const registry = new SourceRegistry()
   const searchResults: Source[] = []
   const steps: Step[] = []
+  const segments: TimelineSegment[] = []
   const mergedSearch = new Map<ServerToolKind, SearchStep>()
   let mergedThinking: ThinkingStep | null = null
+  let segmentThinking: Extract<TimelineSegment, { type: 'thinking' }> | null = null
   let pendingText: { index: number; text: string; citations?: TextCitation[] }[] = []
 
   // 来源编号按搜索结果、打开的网页在回复中出现的顺序，与正文引用无关
@@ -225,9 +263,19 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
     if (pendingText.length === 0) {
       return
     }
-    const { markdown } = joinTextBlocks(pendingText, registry)
+    const { markdown, text, citationIndexes } = joinTextBlocks(pendingText, registry)
     if (markdown.trim()) {
       steps.push({ type: 'text', key: `text-${pendingText[0].index}`, markdown })
+    }
+    if (text.trim()) {
+      segments.push({
+        type: 'text',
+        key: `text-${pendingText[0].index}`,
+        markdown,
+        text,
+        citationIndexes,
+        isFinal: false,
+      })
     }
     pendingText = []
   }
@@ -239,20 +287,56 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
     }
     if (block.type !== 'thinking') {
       mergedThinking = null
+      segmentThinking = null
     }
     if (block.type === 'text') {
       pendingText.push({ index, text: block.text, citations: block.citations })
       return
     }
     if (block.type === 'thinking') {
+      const active =
+        streaming && block.startedAt !== undefined && block.endedAt === undefined
       // 相邻思考块沿用同一个圆点和 Markdown；原始块与签名不变。
       if (mergedThinking) {
         mergedThinking.blocks.push(block)
-      } else if (block.thinking) {
+      } else if (block.thinking || active) {
         flushPreamble()
         mergedThinking = { type: 'thinking', key: `thinking-${index}`, blocks: [block] }
         steps.push(mergedThinking)
       }
+      if (segmentThinking) {
+        segmentThinking.blocks.push(block)
+        segmentThinking.active ||= active
+      } else if (block.thinking || active) {
+        segmentThinking = {
+          type: 'thinking',
+          key: `thinking-${index}`,
+          blocks: [block],
+          active,
+        }
+        segments.push(segmentThinking)
+      }
+      return
+    }
+    if (block.type === 'tool_use') {
+      flushPreamble()
+      const result = clientResults.get(block.id)
+      const status: ToolStatus = result
+        ? result.status === 'ok'
+          ? 'done'
+          : 'failed'
+        : streaming
+          ? 'wip'
+          : 'failed'
+      segments.push({
+        type: 'client_tool',
+        key: `client-tool-${block.id}-${index}`,
+        id: block.id,
+        name: block.name,
+        input: block.input,
+        result,
+        status,
+      })
       return
     }
     if (block.type !== 'server_tool_use') {
@@ -275,6 +359,7 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
     const { kind, input } = block
     const status = getStatus(result, streaming)
     const last = steps.at(-1)
+    const lastSegment = segments.at(-1)
 
     if (input.action === 'search') {
       const { queries } = input
@@ -306,6 +391,7 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
           status,
         }
         steps.push(step)
+        segments.push(step)
         if (!isDeepSearchKind(kind)) {
           mergedSearch.set(kind, step)
         }
@@ -329,27 +415,46 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
       if (last?.type === 'read_link') {
         last.links.push(page)
       } else {
-        steps.push({ type: 'read_link', links: [page] })
+        const step: ReadLinkStep = { type: 'read_link', links: [page] }
+        steps.push(step)
+        if (lastSegment !== step) {
+          segments.push(step)
+        }
       }
     } else if (input.action === 'open_page') {
       if (last?.type === 'open') {
         last.pages.push(page)
       } else {
-        steps.push({ type: 'open', pages: [page] })
+        const step: OpenStep = { type: 'open', pages: [page] }
+        steps.push(step)
+        segments.push(step)
       }
     } else {
       const item = { id: block.id, pattern: input.pattern, status }
       if (last?.type === 'find') {
         last.patterns.push(item)
       } else {
-        steps.push({ type: 'find', patterns: [item] })
+        const step: FindStep = { type: 'find', patterns: [item] }
+        steps.push(step)
+        segments.push(step)
       }
     }
   })
 
   const answer = pendingText.length > 0 ? joinTextBlocks(pendingText, registry) : null
+  if (answer && answer.text && pendingText.length > 0) {
+    segments.push({
+      type: 'text',
+      key: `text-${pendingText[0].index}`,
+      markdown: answer.markdown,
+      text: answer.text,
+      citationIndexes: answer.citationIndexes,
+      isFinal: true,
+    })
+  }
   return {
     steps,
+    segments,
     answer: answer && answer.text ? answer : null,
     sources: registry.list,
     searchResults,
