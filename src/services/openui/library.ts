@@ -87,6 +87,29 @@ const hostRules = [
 ]
 
 const prompts = new Map<boolean, string>()
+let workerPromptCache: string | undefined
+
+export const openUiWorkerInstructions = (): string => {
+  if (workerPromptCache) {
+    return workerPromptCache
+  }
+  const workerPreamble =
+    'You are a dedicated OpenUI Lang UI generator. Output ONLY a single valid OpenUI Lang program starting with root = Col(...) on the first line, based strictly on the provided UI specification and verified data. Never output prose or Markdown fences outside the program.'
+  const workerRules = [
+    'Make Svg diagrams readable in both light and dark mode. Use surface or chart colors with low opacity for large fills, and ink or a chart color at full opacity for labels and outlines. Keep labels clear of dense lines and shapes.',
+    'Start your response with root = Col(...) on the first line. Put all content inside the program, with no prose or Markdown fences around it.',
+    'Never fabricate facts, dates, or numerical data beyond the provided UI specification and context; clearly label any illustrative defaults.',
+  ]
+  workerPromptCache = replyLibrary.prompt({
+    preamble: workerPreamble,
+    inlineMode: false,
+    bindings: true,
+    toolCalls: false,
+    additionalRules: [...rules, ...workerRules],
+    examples,
+  })
+  return workerPromptCache
+}
 
 export const replyInstructions = (legacyInline = false) => {
   const cached = prompts.get(legacyInline)

@@ -83,6 +83,28 @@ export const finishOpenUiObservation = async (reply: AssistantMessage) => {
     .join('')
   try {
     const { openUiProgramIssue } = await import('./library.js')
+    if (reply.openUiFormat === 'tool') {
+      const widgets = reply.blocks.filter(
+        (block): block is Extract<(typeof reply.blocks)[number], { type: 'openui_widget' }> =>
+          block.type === 'openui_widget'
+      )
+      if (!widgets.length) {
+        update('text', run)
+        return
+      }
+      const failed = widgets.find((w) => w.phase !== 'done' || !w.program.trim())
+      if (failed) {
+        update('failed', run, openUiProgramIssue(failed.program) ?? 'structure')
+        return
+      }
+      const issue = widgets.map((w) => openUiProgramIssue(w.program)).find((entry) => entry !== null)
+      if (issue) {
+        update('failed', run, issue)
+      } else {
+        update('valid', run)
+      }
+      return
+    }
     if (reply.openUiFormat === 'raw-document') {
       const issue = openUiProgramIssue(text)
       update(issue ? 'failed' : 'valid', run, issue ?? undefined)

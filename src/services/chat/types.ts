@@ -81,6 +81,18 @@ export type ClientToolResultPart = {
   status: 'ok' | 'denied' | 'timeout' | 'stale' | 'error'
 }
 
+/** 独立的 OpenUI 交互组件生成块；子流思考原文不暴露给界面。 */
+export type OpenUiWidgetPart = {
+  type: 'openui_widget'
+  tool_use_id: string
+  title?: string
+  phase: 'thinking' | 'streaming' | 'done' | 'error'
+  program: string
+  startedAt?: number
+  endedAt?: number
+  error?: string
+}
+
 /** 服务端工具调用与结果块按协议原样保存；历史请求只回传 read_link 调用与结果 */
 export type ReplyBlock =
   | ThinkingPart
@@ -88,6 +100,7 @@ export type ReplyBlock =
   | ServerToolBlock
   | ClientToolUsePart
   | ClientToolResultPart
+  | OpenUiWidgetPart
 
 /**
  * pending：已发出请求，还没收到事件；streaming：正在接收；
@@ -109,8 +122,8 @@ export type AssistantMessage = MessageBranch & {
   search?: boolean
   /** This turn was generated with the OpenUI Lang protocol. */
   openUi?: boolean
-  /** Raw documents use the OpenUI renderer directly. Earlier formats remain readable. */
-  openUiFormat?: 'document' | 'raw-document'
+  /** Raw documents use the OpenUI renderer directly. Tool widgets stream via compose_openui. */
+  openUiFormat?: 'document' | 'raw-document' | 'tool'
   openUiState?: Record<number, Record<string, unknown>>
   /** 本轮请求的系统信息快照；各回答版本独立保存，续写沿用。历史消息中缺省的快照保持为空。 */
   latestReminder?: string

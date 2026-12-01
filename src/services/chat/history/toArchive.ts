@@ -177,6 +177,8 @@ const assistantFragments = (message: AssistantMessage): Fragment[] => {
         content: block.content,
         status: block.status,
       })
+    } else if (block.type === 'openui_widget' && block.phase === 'done' && block.program.trim()) {
+      fragments.push({ type: 'RESPONSE', content: block.program })
     }
   }
   flushResponse()

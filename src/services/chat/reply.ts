@@ -189,6 +189,15 @@ export const settleReply = (
     if (reply.stopReason === 'refusal' && (block.type === 'thinking' || block.type === 'text')) {
       return []
     }
+    if (block.type === 'openui_widget' && (block.phase === 'thinking' || block.phase === 'streaming')) {
+      return [
+        {
+          ...block,
+          phase: block.program.trim() && status !== 'error' ? 'done' : 'error',
+          endedAt: block.endedAt ?? now,
+        },
+      ]
+    }
     return block.type === 'thinking' && block.startedAt !== undefined && block.endedAt === undefined
       ? [{ ...block, endedAt: now }]
       : [block]
@@ -217,6 +226,7 @@ export const canContinueReply = (reply: AssistantMessage): boolean => {
         block.type === 'web_fetch_tool_result' ||
         block.type === 'tool_use' ||
         block.type === 'tool_result' ||
+        block.type === 'openui_widget' ||
         (block.type === 'text' && block.isTemplate)
     )
   ) {
@@ -228,8 +238,13 @@ export const canContinueReply = (reply: AssistantMessage): boolean => {
   )
 }
 
+const hasCompletedWidget = (reply: AssistantMessage) =>
+  reply.blocks.some(
+    (block) => block.type === 'openui_widget' && block.phase === 'done' && block.program.trim() !== ''
+  )
+
 /**
- * 已结束或停止且有回答文本的回复才放进上下文；被安全拒绝的轮次不回传。
+ * 已结束或停止且有回答文本或已完成交互组件的回复才放进上下文；被安全拒绝的轮次不回传。
  * 服务端模板提示不进入上下文。
  */
 const isUsableReply = (message: Message): message is AssistantMessage =>
@@ -237,7 +252,7 @@ const isUsableReply = (message: Message): message is AssistantMessage =>
   (message.status === 'done' || message.status === 'stopped') &&
   message.stopReason !== 'refusal' &&
   !message.blocks.some((block) => block.type === 'text' && block.isTemplate) &&
-  getReplyText(message) !== ''
+  (getReplyText(message) !== '' || hasCompletedWidget(message))
 
 /** 有文件时用内容块数组：先文件后文本，文件按 Files API 的 file_id 引用 */
 const toUserParam = ({ content, files }: UserMessage): MessageParam => {
@@ -456,6 +471,19 @@ const toToolParams = (
   }
   flushAssistant()
   flushResults()
+  // 当历史轮次以客户端工具结果结尾（例如 compose_openui 1A 直接收尾），补一条简洁的 assistant 总结以保证 user/assistant 严格交替。
+  if (!keepThinking && params.at(-1)?.role === 'user') {
+    const widget = [...blocks]
+      .reverse()
+      .find(
+        (block): block is Extract<ReplyBlock, { type: 'openui_widget' }> =>
+          block.type === 'openui_widget' && block.phase === 'done'
+      )
+    const closingText = widget?.title?.trim()
+      ? `已生成交互界面：${widget.title.trim()}`
+      : '已完成工具调用。'
+    params.push({ role: 'assistant', content: [{ type: 'text', text: closingText }] })
+  }
   return params
 }
 

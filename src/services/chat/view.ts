@@ -82,9 +82,21 @@ export type ClientToolStep = {
   status: ToolStatus
 }
 
+/** 独立的 OpenUI 交互组件时间线片段（隐藏子流思考正文，只显示「正在构思交互」与最终组件）。 */
+export type OpenUiWidgetSegment = {
+  type: 'openui_widget'
+  key: string
+  toolUseId: string
+  blockIndex: number
+  title?: string
+  phase: 'thinking' | 'streaming' | 'done' | 'error'
+  program: string
+  error?: string
+}
+
 export type Step = SearchStep | OpenStep | FindStep | ReadLinkStep | ThinkingStep | PreambleStep
 
-/** 按消息块真实发生顺序交错排列的时间线片段（思考 / 阶段正文 / 工具调用）。 */
+/** 按消息块真实发生顺序交错排列的时间线片段（思考 / 阶段正文 / 工具调用 / OpenUI 组件）。 */
 export type TimelineSegment =
   | { type: 'thinking'; key: string; blocks: ThinkingPart[]; active: boolean }
   | {
@@ -96,6 +108,7 @@ export type TimelineSegment =
       isFinal: boolean
     }
   | ClientToolStep
+  | OpenUiWidgetSegment
   | SearchStep
   | OpenStep
   | FindStep
@@ -218,11 +231,14 @@ const joinTextBlocks = (
 export const buildReplyView = (reply: AssistantMessage, streaming: boolean): ReplyView => {
   const results = new Map<string, WebSearchToolResultBlock | WebFetchToolResultBlock>()
   const clientResults = new Map<string, ClientToolResultPart>()
+  const widgetToolIds = new Set<string>()
   for (const block of reply.blocks) {
     if (block.type === 'web_search_tool_result' || block.type === 'web_fetch_tool_result') {
       results.set(block.tool_use_id, block)
     } else if (block.type === 'tool_result') {
       clientResults.set(block.tool_use_id, block)
+    } else if (block.type === 'openui_widget') {
+      widgetToolIds.add(block.tool_use_id)
     }
   }
 
@@ -320,6 +336,24 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
     }
     if (block.type === 'tool_use') {
       flushPreamble()
+      if (block.name === 'compose_openui') {
+        if (!widgetToolIds.has(block.id)) {
+          const title =
+            typeof block.input.title === 'string' && block.input.title.trim()
+              ? block.input.title.trim()
+              : undefined
+          segments.push({
+            type: 'openui_widget',
+            key: `openui-widget-${block.id}`,
+            toolUseId: block.id,
+            blockIndex: index,
+            ...(title ? { title } : {}),
+            phase: streaming ? 'thinking' : 'error',
+            program: '',
+          })
+        }
+        return
+      }
       const result = clientResults.get(block.id)
       const status: ToolStatus = result
         ? result.status === 'ok'
@@ -336,6 +370,20 @@ export const buildReplyView = (reply: AssistantMessage, streaming: boolean): Rep
         input: block.input,
         result,
         status,
+      })
+      return
+    }
+    if (block.type === 'openui_widget') {
+      flushPreamble()
+      segments.push({
+        type: 'openui_widget',
+        key: `openui-widget-${block.tool_use_id}`,
+        toolUseId: block.tool_use_id,
+        blockIndex: index,
+        ...(block.title ? { title: block.title } : {}),
+        phase: block.phase,
+        program: block.program,
+        ...(block.error ? { error: block.error } : {}),
       })
       return
     }

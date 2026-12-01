@@ -2,10 +2,17 @@ import { create } from 'zustand'
 import { isEmbedded } from '../../mychu/host.js'
 import { createId } from '../../utils/id.js'
 import {
-  AGENT_SYSTEM_INSTRUCTIONS,
+  ASSISTANT_IDENTITY,
+  MYCHU_SYSTEM_PROMPT,
+  buildMainSystemPrompt,
+} from '../agent/prompt.js'
+import {
+  COMPOSE_OPENUI_TOOL_NAME,
   clientToolSchemas,
   executeClientTool,
 } from '../agent/tools.js'
+
+export { ASSISTANT_IDENTITY, MYCHU_SYSTEM_PROMPT, buildMainSystemPrompt }
 import { ApiError, streamMessage } from '../api/client.js'
 import {
   DEFAULT_REASONING_EFFORT,
@@ -32,6 +39,7 @@ import {
   canContinueReply,
   getContextRounds,
   getPendingToolUses,
+  getReplyText,
   mergeUsage,
   settleReply,
   toRequestMessages,
@@ -51,12 +59,7 @@ import {
 const MODEL: ChatModel = 'deepseek-flash'
 // DeepSeek Harness 的官方 API 路线默认上限。温度和 top_p 沿用服务端值。
 const MAX_OUTPUT_TOKENS = 256_000
-/** 所有生成请求统一携带的助手身份说明 */
-const ASSISTANT_IDENTITY = '你是 Yui，ProjectYui 的对话助手，由 DeepSeek 模型提供回答。'
-const MYCHU_SYSTEM_PROMPT = [
-  '你是软件 MyCHU 中的助手 Yui，底层为 DeepSeek 模型。你的对话对象是长安大学的学生，称呼用户为“同学”。用户通过 MyCHU 的「问 Yui」功能与你对话。你可以回答用户日常问题、讲解知识习题或安排日程。',
-  '当对话涉及长安大学的政策、通知和办事流程时，必须确保有真实来源。结合用户提供的材料和搜索结果，核对学期、校区、适用对象及通知日期。来源有出入时，指出哪一项信息需要核实。涉及「今天」「下周」等相对时间，且结论会影响安排或截止判断时，写出具体日期。当对话涉及 MyCHU 软件的操作或相关数据读取时，请回答“该功能还在开发中，敬请期待”。',
-].join('\n\n')
+// prompt constants imported from ../agent/prompt.js
 /** 保留最近打开的详情；当前会话、生成中及尚未成功保存的会话不淘汰。 */
 const SESSION_CACHE_LIMIT = 5
 /** 安全审核固定开启，所有请求都走扩展模式 */
@@ -289,7 +292,7 @@ const createReply = (): AssistantMessage => {
     reasoningEffort: reasoningMode === 'off' ? undefined : reasoningMode,
     search,
     openUi: true,
-    openUiFormat: 'raw-document',
+    openUiFormat: 'tool',
     prefix: true,
     status: 'pending',
     blocks: [],
@@ -1055,15 +1058,23 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
         reply = { ...reply, latestReminder }
         updateReply(sessionId, reply)
         persist(sessionId)
-        const identity = isEmbedded() ? MYCHU_SYSTEM_PROMPT : ASSISTANT_IDENTITY
-        const baseSystem = initial.openUi
-          ? identity +
-            '\n\n' +
-            (await import('../openui/library.js')).replyInstructions(
-              initial.openUiFormat === undefined
-            )
-          : identity
-        const system = `${baseSystem}\n\n${AGENT_SYSTEM_INSTRUCTIONS}`
+        const baseSystem = buildMainSystemPrompt(isEmbedded())
+        const isLegacyContinuation = Boolean(
+          prepared.prefix?.openUi && prepared.prefix.openUiFormat !== 'tool'
+        )
+        const system = isLegacyContinuation
+          ? `${baseSystem}\n\n${(await import('../openui/library.js')).replyInstructions(
+              prepared.prefix?.openUiFormat === undefined
+            )}`
+          : baseSystem
+
+        const scheduleFlush = () => {
+          if (document.visibilityState === 'hidden') {
+            flush()
+          } else {
+            frame ||= requestAnimationFrame(flush)
+          }
+        }
 
         for (let step = 0; step < MAX_AGENT_STEPS; step += 1) {
           currentStep = step
@@ -1133,11 +1144,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             if (totalUsage) {
               reply = { ...reply, totalUsage }
             }
-            if (document.visibilityState === 'hidden') {
-              flush()
-            } else {
-              frame ||= requestAnimationFrame(flush)
-            }
+            scheduleFlush()
           }
           controller.signal.throwIfAborted()
           completedUsage = mergeUsage(completedUsage, currentStepUsage)
@@ -1151,8 +1158,134 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             break
           }
           flush()
+          let allComposeSucceeded = pendingTools.length > 0
           for (const tool of pendingTools) {
             const toolStart = Date.now()
+            if (tool.name === COMPOSE_OPENUI_TOOL_NAME) {
+              const widgetTitle =
+                typeof tool.input.title === 'string' && tool.input.title.trim()
+                  ? tool.input.title.trim()
+                  : undefined
+              const instructions =
+                typeof tool.input.instructions === 'string' ? tool.input.instructions : ''
+              const data = typeof tool.input.data === 'string' ? tool.input.data : undefined
+
+              if (!instructions.trim()) {
+                allComposeSucceeded = false
+                const errorText = 'instructions must be a non-empty string'
+                reply = {
+                  ...reply,
+                  blocks: [
+                    ...reply.blocks,
+                    {
+                      type: 'openui_widget',
+                      tool_use_id: tool.id,
+                      ...(widgetTitle ? { title: widgetTitle } : {}),
+                      phase: 'error',
+                      program: '',
+                      startedAt: toolStart,
+                      endedAt: Date.now(),
+                      error: errorText,
+                    },
+                    {
+                      type: 'tool_result',
+                      tool_use_id: tool.id,
+                      content: JSON.stringify({ rendered: false, error: errorText }),
+                      status: 'error',
+                    },
+                  ],
+                }
+                scheduleFlush()
+                continue
+              }
+
+              reply = {
+                ...reply,
+                blocks: [
+                  ...reply.blocks,
+                  {
+                    type: 'openui_widget',
+                    tool_use_id: tool.id,
+                    ...(widgetTitle ? { title: widgetTitle } : {}),
+                    phase: 'thinking',
+                    program: '',
+                    startedAt: toolStart,
+                  },
+                ],
+              }
+              flush()
+
+              const updateWidget = (
+                patch: Partial<
+                  Extract<(typeof reply.blocks)[number], { type: 'openui_widget' }>
+                >
+              ) => {
+                reply = {
+                  ...reply,
+                  blocks: reply.blocks.map((block) =>
+                    block.type === 'openui_widget' && block.tool_use_id === tool.id
+                      ? { ...block, ...patch }
+                      : block
+                  ),
+                }
+              }
+
+              const { composeOpenUiWidget } = await import('../openui/compose.js')
+              const workerResult = await composeOpenUiWidget({
+                apiKey,
+                model: initial.model ?? MODEL,
+                thinking: initial.thinking ?? false,
+                title: widgetTitle,
+                instructions,
+                data,
+                questionText: prepared.question.content,
+                answerText: getReplyText(reply),
+                signal: controller.signal,
+                onUpdate: ({ phase, program }) => {
+                  updateWidget({ phase, program })
+                  scheduleFlush()
+                },
+              })
+              controller.signal.throwIfAborted()
+
+              const elapsedMs = Math.max(0, Date.now() - toolStart)
+              completedUsage = mergeUsage(completedUsage, workerResult.usage)
+              updateWidget({
+                phase: workerResult.status === 'ok' ? 'done' : 'error',
+                program: workerResult.program,
+                endedAt: Date.now(),
+                ...(workerResult.error ? { error: workerResult.error } : {}),
+              })
+              if (workerResult.status !== 'ok') {
+                allComposeSucceeded = false
+              }
+              reply = {
+                ...reply,
+                toolMs: (reply.toolMs ?? 0) + elapsedMs,
+                ...(completedUsage ? { totalUsage: completedUsage } : {}),
+                blocks: [
+                  ...reply.blocks,
+                  {
+                    type: 'tool_result',
+                    tool_use_id: tool.id,
+                    content: JSON.stringify(
+                      workerResult.status === 'ok'
+                        ? { rendered: true, ...(widgetTitle ? { title: widgetTitle } : {}) }
+                        : {
+                            rendered: false,
+                            issue: workerResult.issue,
+                            error: workerResult.error ?? 'Failed to generate OpenUI widget',
+                          }
+                    ),
+                    status: workerResult.status,
+                  },
+                ],
+              }
+              scheduleFlush()
+              continue
+            }
+
+            allComposeSucceeded = false
             const result = await executeClientTool(tool.name, tool.input, {
               signal: controller.signal,
               sessionId,
@@ -1173,11 +1306,12 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 },
               ],
             }
-            if (document.visibilityState === 'hidden') {
-              flush()
-            } else {
-              frame ||= requestAnimationFrame(flush)
-            }
+            scheduleFlush()
+          }
+          // 1A：先输出正文、末尾调用 compose_openui 且全部成功时，直接就地收尾不再多发一轮请求。
+          if (allComposeSucceeded && getReplyText(reply).trim().length > 0) {
+            reply = { ...reply, stopReason: 'end_turn', stopDetails: undefined }
+            break
           }
           reply = { ...reply, stopReason: undefined, stopDetails: undefined }
           persist(sessionId)

@@ -1,5 +1,7 @@
 import type { ClientTool } from '../api/types.js'
-import { openUiProgramIssue } from '../openui/library.js'
+import { readUserIdentity, writeUserIdentity } from './userIdentity.js'
+
+export const COMPOSE_OPENUI_TOOL_NAME = 'compose_openui'
 
 export type AgentToolExecutionContext = {
   signal: AbortSignal
@@ -19,12 +21,6 @@ export type AgentToolDefinition = {
     context: AgentToolExecutionContext
   ) => Promise<AgentToolResult> | AgentToolResult
 }
-
-export const AGENT_SYSTEM_INSTRUCTIONS = [
-  '你可以按任务需要分多步思考、输出阶段性说明并调用工具；拿到工具结果后再继续推理或补充下一步，最后给出完整答复。',
-  '调用工具前如需向用户说明进展，可用简短的自然语言（普通 Markdown）；当你准备给出面向用户的最终答复时，必须严格遵守 OpenUI Lang 文档输出规范（首行以 `root = Col(...)` 开头，必要时可调用 `validate_openui` 校验复杂界面）。',
-  '涉及相对时间或日期推算（如今天、下周、倒计时、距离某日天数）时，优先调用 `get_current_time`；涉及多步数值、比例、汇总或方程计算时，优先调用 `calculate`；遇到多阶段复杂任务可先调用 `plan_steps` 梳理步骤。',
-].join('\n\n')
 
 const MAX_EXPRESSION_LENGTH = 500
 const MAX_PARSER_DEPTH = 32
@@ -506,43 +502,130 @@ const planStepsTool: AgentToolDefinition = {
   },
 }
 
-const validateOpenUiTool: AgentToolDefinition = {
+const userIdentityTool: AgentToolDefinition = {
   schema: {
-    name: 'validate_openui',
+    name: 'user_identity',
     description:
-      'Validate an OpenUI Lang program before sending the final response and return any syntax, reference, or schema issue.',
+      'Read or update stored user identity and background info (school, role, preferred form of address, region, campus, college, major, grade, notes). Note: writing/updating is currently disabled (read-only).',
     input_schema: {
       type: 'object',
       properties: {
-        program: {
+        action: {
           type: 'string',
-          description: 'The complete OpenUI Lang program string starting with root = Col(...).',
+          enum: ['read', 'update'],
+          description: 'Defaults to "read". "update" is currently disabled.',
+        },
+        fields: {
+          type: 'object',
+          description: 'Fields to update when action is "update".',
+          properties: {
+            school: { type: ['string', 'null'] },
+            role: { type: ['string', 'null'] },
+            addressAs: { type: ['string', 'null'] },
+            region: { type: ['string', 'null'] },
+            campus: { type: ['string', 'null'] },
+            college: { type: ['string', 'null'] },
+            major: { type: ['string', 'null'] },
+            grade: { type: ['string', 'null'] },
+            notes: { type: 'array', items: { type: 'string' } },
+          },
+          additionalProperties: false,
+        },
+        clear_fields: {
+          type: 'array',
+          description: 'Optional field names to clear when action is "update".',
+          items: { type: 'string' },
         },
       },
-      required: ['program'],
       additionalProperties: false,
     },
   },
   execute: (input) => {
-    if (typeof input.program !== 'string' || !input.program.trim()) {
-      return { status: 'error', output: { error: 'program must be a non-empty string' } }
+    const action = input.action === undefined ? 'read' : input.action
+    if (action === 'read') {
+      const { profile, writeEnabled } = readUserIdentity()
+      return {
+        status: 'ok',
+        output: {
+          action: 'read',
+          writeEnabled,
+          identity: profile,
+        },
+      }
     }
-    const issue = openUiProgramIssue(input.program)
+    if (action === 'update') {
+      const fields =
+        input.fields !== null && typeof input.fields === 'object' && !Array.isArray(input.fields)
+          ? (input.fields as Record<string, unknown>)
+          : {}
+      const clearFields = Array.isArray(input.clear_fields)
+        ? input.clear_fields.filter((item): item is string => typeof item === 'string')
+        : undefined
+      const result = writeUserIdentity(fields, clearFields)
+      if (!result.ok) {
+        return {
+          status: 'error',
+          output: {
+            action: 'update',
+            writeEnabled: false,
+            disabled: Boolean(result.disabled),
+            error: result.error,
+          },
+        }
+      }
+      return {
+        status: 'ok',
+        output: {
+          action: 'update',
+          writeEnabled: true,
+          identity: result.profile,
+        },
+      }
+    }
     return {
-      status: 'ok',
-      output: {
-        valid: issue === null,
-        issue,
-      },
+      status: 'error',
+      output: { error: 'action must be "read" or "update"' },
     }
   },
 }
 
+const composeOpenUiTool: AgentToolDefinition = {
+  schema: {
+    name: COMPOSE_OPENUI_TOOL_NAME,
+    description:
+      'Generate and stream a standalone OpenUI interactive widget, chart, SVG diagram, calculator, or structured visual panel after writing your concise Markdown answer. Do NOT call for ordinary prose replies or capability refusals.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        title: {
+          type: 'string',
+          description: 'Optional short title describing the interactive component.',
+        },
+        instructions: {
+          type: 'string',
+          description: 'UI design specification: layout, interactive controls, charts, or diagram details to render.',
+        },
+        data: {
+          type: 'string',
+          description: 'Optional verified facts, datasets, formulas, or values to embed in the UI.',
+        },
+      },
+      required: ['instructions'],
+      additionalProperties: false,
+    },
+  },
+  execute: () => ({
+    status: 'error',
+    output: { error: 'compose_openui must be handled by the streaming OpenUI worker' },
+  }),
+}
+
 const REGISTERED_TOOLS: AgentToolDefinition[] = [
+  userIdentityTool,
   getCurrentTimeTool,
   calculateTool,
   planStepsTool,
-  validateOpenUiTool,
+  composeOpenUiTool,
 ]
 
 const TOOL_MAP = new Map<string, AgentToolDefinition>(
