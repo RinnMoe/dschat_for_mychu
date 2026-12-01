@@ -20,9 +20,11 @@ import {
   MdCheckCircleOutline,
   MdChecklist,
   MdErrorOutline,
+  MdForum,
   MdPersonOutline,
   MdRadioButtonChecked,
   MdRadioButtonUnchecked,
+  MdRateReview,
   MdSchedule,
   MdWidgets,
 } from 'react-icons/md'
@@ -677,6 +679,41 @@ export const ClientToolRow = memo(function ClientToolRow({ step }: { step: Clien
         .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
         .join(' · ')
       valueText = summary || t('toolStatusDone')
+    }
+  } else if (step.name === 'mychu_feedback_list') {
+    icon = <MdForum size={15} />
+    title = t('toolFeedbackListLabel')
+    if (wip) {
+      valueText = t('toolStatusRunning')
+    } else if (failed) {
+      valueText =
+        typeof output?.message === 'string'
+          ? output.message
+          : typeof output?.error === 'string'
+            ? output.error
+            : t('toolStatusFailed')
+    } else if (output) {
+      const count = typeof output.count === 'number' ? output.count : undefined
+      valueText = count !== undefined ? t('toolFeedbackCount', { count }) : t('toolStatusDone')
+    }
+  } else if (step.name === 'mychu_feedback_submit') {
+    icon = <MdRateReview size={15} />
+    title = t('toolFeedbackSubmitLabel')
+    if (wip) {
+      valueText = t('toolFeedbackWaitingConfirm')
+    } else if (failed) {
+      valueText =
+        typeof output?.message === 'string'
+          ? output.message
+          : typeof output?.error === 'string'
+            ? output.error
+            : t('toolStatusFailed')
+    } else if (output?.submitted === true) {
+      valueText = t('toolFeedbackSubmitted')
+    } else if (output?.cancelled === true) {
+      valueText = t('toolFeedbackCancelled')
+    } else {
+      valueText = t('toolStatusDone')
     }
   } else if (wip) {
     valueText = t('toolStatusRunning')
