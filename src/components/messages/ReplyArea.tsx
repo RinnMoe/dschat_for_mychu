@@ -673,7 +673,7 @@ export const ClientToolRow = memo(function ClientToolRow({ step }: { step: Clien
         output.identity !== null && typeof output.identity === 'object' && !Array.isArray(output.identity)
           ? (output.identity as Record<string, unknown>)
           : null
-      const summary = [identity?.school, identity?.role, identity?.addressAs]
+      const summary = [identity?.school, identity?.role, identity?.campus]
         .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
         .join(' · ')
       valueText = summary || t('toolStatusDone')

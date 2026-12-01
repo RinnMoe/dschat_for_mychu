@@ -6,6 +6,11 @@
  */
 export type HostBridgeMode = 'full' | 'degraded' | 'none'
 
+export type HostUserIdentity = {
+  role?: string | null
+  campus?: string | null
+}
+
 export type HostConfig = {
   embedded?: boolean
   bridgeMode?: HostBridgeMode
@@ -16,6 +21,7 @@ export type HostConfig = {
   theme?: 'light' | 'dark'
   themeCss?: string
   themeSeed?: string
+  userIdentity?: HostUserIdentity | null
 }
 
 export const hostConfig = (): HostConfig => {
@@ -35,4 +41,14 @@ export const usesMyChuLayout = (): boolean =>
 export const hostApiKey = (): string | null => {
   const value = hostConfig().apiKey
   return typeof value === 'string' && value.trim() ? value.trim() : null
+}
+
+export const hostUserIdentity = (): { role: string | null; campus: string | null } => {
+  const raw = hostConfig().userIdentity
+  if (typeof raw !== 'object' || raw === null) {
+    return { role: null, campus: null }
+  }
+  const role = typeof raw.role === 'string' && raw.role.trim() ? raw.role.trim() : null
+  const campus = typeof raw.campus === 'string' && raw.campus.trim() ? raw.campus.trim() : null
+  return { role, campus }
 }

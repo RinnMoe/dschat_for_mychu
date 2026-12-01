@@ -1,4 +1,4 @@
-import { isEmbedded } from '../../mychu/host.js'
+import { hostUserIdentity, isEmbedded, type HostUserIdentity } from '../../mychu/host.js'
 
 /**
  * 是否允许在对话中写入/修改 user_identity。
@@ -14,11 +14,8 @@ const MAX_NOTES_COUNT = 12
 export type UserIdentityProfile = {
   school: string | null
   role: string | null
-  addressAs: string | null
-  region: string | null
-  app: string | null
-  entry: string | null
   campus: string | null
+  region: string | null
   college: string | null
   major: string | null
   grade: string | null
@@ -27,7 +24,7 @@ export type UserIdentityProfile = {
 
 export type UserIdentityPatch = Partial<UserIdentityProfile>
 
-export type UserIdentityClearableField = Exclude<keyof UserIdentityProfile, 'notes'> | 'notes'
+export type UserIdentityClearableField = keyof UserIdentityProfile
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -35,16 +32,14 @@ export type UserIdentityOptions = {
   embedded?: boolean
   storage?: StorageLike | null
   writeEnabled?: boolean
+  hostIdentity?: HostUserIdentity | null
 }
 
 const STRING_FIELDS = [
   'school',
   'role',
-  'addressAs',
-  'region',
-  'app',
-  'entry',
   'campus',
+  'region',
   'college',
   'major',
   'grade',
@@ -63,35 +58,6 @@ const resolveStorage = (override?: StorageLike | null): StorageLike | null => {
   }
 }
 
-export const defaultUserIdentity = (embedded = isEmbedded()): UserIdentityProfile =>
-  embedded
-    ? {
-        school: '长安大学',
-        role: '学生',
-        addressAs: '同学',
-        region: '陕西西安',
-        app: 'MyCHU',
-        entry: '问 Yui',
-        campus: null,
-        college: null,
-        major: null,
-        grade: null,
-        notes: [],
-      }
-    : {
-        school: null,
-        role: null,
-        addressAs: null,
-        region: null,
-        app: 'ProjectYui',
-        entry: null,
-        campus: null,
-        college: null,
-        major: null,
-        grade: null,
-        notes: [],
-      }
-
 const normalizeStringValue = (value: unknown): string | null | undefined => {
   if (value === null) {
     return null
@@ -104,6 +70,35 @@ const normalizeStringValue = (value: unknown): string | null | undefined => {
     return null
   }
   return trimmed.slice(0, MAX_FIELD_LENGTH)
+}
+
+export const defaultUserIdentity = (
+  embedded = isEmbedded(),
+  hostIdentity?: HostUserIdentity | null
+): UserIdentityProfile => {
+  if (!embedded) {
+    return {
+      school: null,
+      role: null,
+      campus: null,
+      region: null,
+      college: null,
+      major: null,
+      grade: null,
+      notes: [],
+    }
+  }
+  const resolved = hostIdentity === undefined ? hostUserIdentity() : hostIdentity
+  return {
+    school: '长安大学',
+    role: normalizeStringValue(resolved?.role) ?? null,
+    campus: normalizeStringValue(resolved?.campus) ?? null,
+    region: '陕西西安',
+    college: null,
+    major: null,
+    grade: null,
+    notes: [],
+  }
 }
 
 const normalizeNotes = (value: unknown): string[] | undefined => {
@@ -180,7 +175,7 @@ export const readUserIdentity = (
   const embedded = options?.embedded ?? isEmbedded()
   const writeEnabled = options?.writeEnabled ?? USER_IDENTITY_WRITE_ENABLED
   const storage = resolveStorage(options?.storage)
-  const base = defaultUserIdentity(embedded)
+  const base = defaultUserIdentity(embedded, options?.hostIdentity)
   const stored = loadStoredPatch(storage)
   return {
     profile: applyPatch(base, stored),
@@ -240,7 +235,7 @@ export const writeUserIdentity = (
   }
 
   const cleanPatch: UserIdentityPatch = {}
-  const base = defaultUserIdentity(embedded)
+  const base = defaultUserIdentity(embedded, options?.hostIdentity)
   for (const field of STRING_FIELDS as readonly StringField[]) {
     if (Object.hasOwn(nextPatch, field) && nextPatch[field] !== base[field]) {
       cleanPatch[field] = nextPatch[field]

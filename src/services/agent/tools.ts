@@ -506,7 +506,7 @@ const userIdentityTool: AgentToolDefinition = {
   schema: {
     name: 'user_identity',
     description:
-      'Read or update stored user identity and background info (school, role, preferred form of address, region, campus, college, major, grade, notes). Note: writing/updating is currently disabled (read-only).',
+      'Read or update stored user identity and background info (school, role such as 本科生/研究生, campus, region, college, major, grade, notes). Note: writing/updating is currently disabled (read-only).',
     input_schema: {
       type: 'object',
       properties: {
@@ -521,9 +521,8 @@ const userIdentityTool: AgentToolDefinition = {
           properties: {
             school: { type: ['string', 'null'] },
             role: { type: ['string', 'null'] },
-            addressAs: { type: ['string', 'null'] },
-            region: { type: ['string', 'null'] },
             campus: { type: ['string', 'null'] },
+            region: { type: ['string', 'null'] },
             college: { type: ['string', 'null'] },
             major: { type: ['string', 'null'] },
             grade: { type: ['string', 'null'] },

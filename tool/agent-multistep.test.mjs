@@ -60,25 +60,49 @@ test('calculate tool evaluates arithmetic safely and rejects invalid expressions
   assert.equal(badIdent.status, 'error')
 })
 
-test('user_identity supports read, disabled write by default, and full persistence when enabled', async () => {
+test('user_identity reads host role/campus dynamically, omits removed fields, and gates writes', async () => {
   assert.equal(USER_IDENTITY_WRITE_ENABLED, false)
 
   const storage = createMemoryStorage()
-  const embeddedRead = readUserIdentity({ embedded: true, storage })
-  assert.equal(embeddedRead.writeEnabled, false)
-  assert.equal(embeddedRead.profile.school, '长安大学')
-  assert.equal(embeddedRead.profile.role, '学生')
-  assert.equal(embeddedRead.profile.addressAs, '同学')
-  assert.equal(embeddedRead.profile.region, '陕西西安')
-  assert.equal(embeddedRead.profile.app, 'MyCHU')
+  const embeddedNoHost = readUserIdentity({ embedded: true, storage, hostIdentity: null })
+  assert.equal(embeddedNoHost.writeEnabled, false)
+  assert.equal(embeddedNoHost.profile.school, '长安大学')
+  assert.equal(embeddedNoHost.profile.region, '陕西西安')
+  assert.equal(embeddedNoHost.profile.role, null)
+  assert.equal(embeddedNoHost.profile.campus, null)
+  assert.equal('addressAs' in embeddedNoHost.profile, false)
+  assert.equal('app' in embeddedNoHost.profile, false)
+  assert.equal('entry' in embeddedNoHost.profile, false)
 
-  const standaloneRead = readUserIdentity({ embedded: false, storage })
+  const embeddedWithHost = readUserIdentity({
+    embedded: true,
+    storage,
+    hostIdentity: { role: '研究生', campus: '渭水校区' },
+  })
+  assert.equal(embeddedWithHost.profile.role, '研究生')
+  assert.equal(embeddedWithHost.profile.campus, '渭水校区')
+
+  const standaloneRead = readUserIdentity({
+    embedded: false,
+    storage,
+    hostIdentity: { role: '本科生', campus: '渭水校区' },
+  })
   assert.equal(standaloneRead.profile.school, null)
-  assert.equal(standaloneRead.profile.app, 'ProjectYui')
+  assert.equal(standaloneRead.profile.role, null)
+  assert.equal(standaloneRead.profile.campus, null)
+  assert.equal(standaloneRead.profile.region, null)
+  assert.deepEqual(standaloneRead.profile.notes, [])
+
+  const identitySchema = clientToolSchemas().find((item) => item.name === 'user_identity')
+  const fieldProps = identitySchema?.input_schema?.properties?.fields?.properties ?? {}
+  assert.equal('addressAs' in fieldProps, false)
+  assert.equal('app' in fieldProps, false)
+  assert.equal('entry' in fieldProps, false)
 
   const disabledWrite = writeUserIdentity({ college: '信息工程学院' }, undefined, {
     embedded: true,
     storage,
+    hostIdentity: { role: '本科生', campus: '渭水校区' },
   })
   assert.equal(disabledWrite.ok, false)
   assert.equal(disabledWrite.disabled, true)
@@ -91,38 +115,51 @@ test('user_identity supports read, disabled write by default, and full persisten
 
   const toolUpdate = await executeClientTool(
     'user_identity',
-    { action: 'update', fields: { campus: '渭水校区' } },
+    { action: 'update', fields: { campus: '南校区' } },
     ctx
   )
   assert.equal(toolUpdate.status, 'error')
   assert.equal(toolUpdate.output.disabled, true)
 
   const enabledWrite = writeUserIdentity(
-    { campus: '渭水校区', grade: '大二', notes: ['喜欢早睡'] },
+    { college: '信息工程学院', grade: '大二', notes: ['喜欢早睡'] },
     undefined,
-    { embedded: true, storage, writeEnabled: true }
+    {
+      embedded: true,
+      storage,
+      writeEnabled: true,
+      hostIdentity: { role: '本科生', campus: '渭水校区' },
+    }
   )
   assert.equal(enabledWrite.ok, true)
+  assert.equal(enabledWrite.profile.role, '本科生')
   assert.equal(enabledWrite.profile.campus, '渭水校区')
+  assert.equal(enabledWrite.profile.college, '信息工程学院')
   assert.equal(enabledWrite.profile.grade, '大二')
   assert.deepEqual(enabledWrite.profile.notes, ['喜欢早睡'])
 
-  const persisted = readUserIdentity({ embedded: true, storage, writeEnabled: true })
-  assert.equal(persisted.profile.campus, '渭水校区')
+  const persisted = readUserIdentity({
+    embedded: true,
+    storage,
+    writeEnabled: true,
+    hostIdentity: { role: '本科生', campus: '渭水校区' },
+  })
+  assert.equal(persisted.profile.college, '信息工程学院')
   assert.equal(persisted.profile.school, '长安大学')
 
   const cleared = writeUserIdentity({}, ['grade', 'notes'], {
     embedded: true,
     storage,
     writeEnabled: true,
+    hostIdentity: { role: '本科生', campus: '渭水校区' },
   })
   assert.equal(cleared.ok, true)
   assert.equal(cleared.profile.grade, null)
   assert.deepEqual(cleared.profile.notes, [])
-  assert.equal(cleared.profile.campus, '渭水校区')
+  assert.equal(cleared.profile.college, '信息工程学院')
 
   resetUserIdentity({ storage })
-  assert.equal(readUserIdentity({ embedded: true, storage }).profile.campus, null)
+  assert.equal(readUserIdentity({ embedded: true, storage }).profile.college, null)
 })
 
 test('minimal main system prompts mention only user_identity and worker instructions stay decoupled', () => {

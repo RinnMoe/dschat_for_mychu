@@ -1,3 +1,4 @@
+import { readUserIdentity, type UserIdentityProfile } from '../services/agent/userIdentity.js'
 import { exportHistory, type ExportHistoryResult } from '../services/chat/backup.js'
 import { clearHistory } from '../services/chat/store.js'
 import { isEmbedded } from './host.js'
@@ -7,6 +8,7 @@ declare global {
     __MYCHU_SETTINGS__?: {
       clearHistory: () => Promise<boolean>
       exportHistory: () => Promise<ExportHistoryResult>
+      getUserIdentity: () => UserIdentityProfile
     }
   }
 }
@@ -21,5 +23,6 @@ export const setupHostSettings = () => {
       return true
     },
     exportHistory: () => exportHistory(),
+    getUserIdentity: () => readUserIdentity().profile,
   }
 }
