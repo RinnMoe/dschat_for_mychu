@@ -453,18 +453,26 @@ test('buildReplyView maps compose_openui and openui_widget cleanly and stats agg
   assert.equal(stats.contextUsedTokens, 200 + 50)
 })
 
-test('createLatestReminder outputs date, weekday, local HH:mm time, and interface language', () => {
+test('createLatestReminder outputs 5 comma-separated fields expected by DeepSeek', () => {
   const sample = new Date(2026, 11, 1, 9, 5, 30)
   const expectedWeekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' }).format(sample)
-  const result = createLatestReminder({ locale: 'zh-CN' }, sample)
-  const parts = result.split(',')
-  assert.equal(parts.length, 4)
-  assert.equal(parts[0], '2026-12-01')
-  assert.equal(parts[1], expectedWeekday)
-  assert.equal(parts[2], '09:05')
-  assert.ok(parts[3].length > 0)
-  assert.equal(result.includes('陕西西安'), false)
-  assert.equal(result.includes('Web'), false)
+
+  const appResult = createLatestReminder({ locale: 'zh-CN' }, sample, true)
+  const appParts = appResult.split(',')
+  assert.equal(appParts.length, 5)
+  assert.equal(appParts[0], '2026-12-01')
+  assert.equal(appParts[1], expectedWeekday)
+  assert.equal(appParts[2], '')
+  assert.equal(appParts[3], 'App')
+  assert.ok(appParts[4].length > 0)
+  assert.equal(appResult.includes('陕西西安'), false)
+
+  const webResult = createLatestReminder({ locale: 'zh-CN' }, sample, false)
+  const webParts = webResult.split(',')
+  assert.equal(webParts.length, 5)
+  assert.equal(webParts[2], '')
+  assert.equal(webParts[3], 'Web')
+  assert.ok(webParts[4].length > 0)
 })
 
 test('mychu_feedback_list and mychu_feedback_submit validate inputs and handle host responses', async () => {
