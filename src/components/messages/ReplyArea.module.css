@@ -356,6 +356,13 @@
   margin-bottom: 6px;
 }
 
+.openUiThinkingBar {
+  display: flex;
+  align-items: center;
+  margin: 4px 0 8px;
+  color: var(--dsw-alias-label-secondary);
+}
+
 .serverToolSegment {
   margin-bottom: 6px;
 }

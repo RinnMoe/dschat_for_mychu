@@ -5,21 +5,44 @@ import { test } from 'node:test'
 register('./ts-resolve-loader.mjs', import.meta.url)
 
 const {
-  AGENT_SYSTEM_INSTRUCTIONS,
+  COMPOSE_OPENUI_TOOL_NAME,
   clientToolSchemas,
   evaluateMathExpression,
   executeClientTool,
 } = await import('../src/services/agent/tools.ts')
+const { buildMainSystemPrompt } = await import('../src/services/agent/prompt.ts')
+const {
+  USER_IDENTITY_WRITE_ENABLED,
+  readUserIdentity,
+  resetUserIdentity,
+  writeUserIdentity,
+} = await import('../src/services/agent/userIdentity.ts')
 const {
   applyEvent,
   getPendingToolUses,
   mergeUsage,
+  toRequestMessages,
   toToolContinuationMessages,
 } = await import('../src/services/chat/reply.ts')
 const { buildReplyView } = await import('../src/services/chat/view.ts')
 const { computeConversationStats } = await import('../src/services/chat/stats.ts')
+const { createLatestReminder } = await import('../src/services/chat/latestReminder.ts')
+const { openUiWorkerInstructions } = await import('../src/services/openui/library.ts')
 
 const ctx = { signal: new AbortController().signal, sessionId: 's1', stepIndex: 0 }
+
+const createMemoryStorage = () => {
+  const map = new Map()
+  return {
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => {
+      map.set(k, String(v))
+    },
+    removeItem: (k) => {
+      map.delete(k)
+    },
+  }
+}
 
 test('calculate tool evaluates arithmetic safely and rejects invalid expressions', async () => {
   assert.equal(evaluateMathExpression('360 * 0.9 / 6'), 54)
@@ -37,7 +60,97 @@ test('calculate tool evaluates arithmetic safely and rejects invalid expressions
   assert.equal(badIdent.status, 'error')
 })
 
-test('get_current_time, plan_steps, and validate_openui handle valid and invalid inputs', async () => {
+test('user_identity supports read, disabled write by default, and full persistence when enabled', async () => {
+  assert.equal(USER_IDENTITY_WRITE_ENABLED, false)
+
+  const storage = createMemoryStorage()
+  const embeddedRead = readUserIdentity({ embedded: true, storage })
+  assert.equal(embeddedRead.writeEnabled, false)
+  assert.equal(embeddedRead.profile.school, '长安大学')
+  assert.equal(embeddedRead.profile.role, '学生')
+  assert.equal(embeddedRead.profile.addressAs, '同学')
+  assert.equal(embeddedRead.profile.region, '陕西西安')
+  assert.equal(embeddedRead.profile.app, 'MyCHU')
+
+  const standaloneRead = readUserIdentity({ embedded: false, storage })
+  assert.equal(standaloneRead.profile.school, null)
+  assert.equal(standaloneRead.profile.app, 'ProjectYui')
+
+  const disabledWrite = writeUserIdentity({ college: '信息工程学院' }, undefined, {
+    embedded: true,
+    storage,
+  })
+  assert.equal(disabledWrite.ok, false)
+  assert.equal(disabledWrite.disabled, true)
+  assert.equal(readUserIdentity({ embedded: true, storage }).profile.college, null)
+
+  const toolRead = await executeClientTool('user_identity', { action: 'read' }, ctx)
+  assert.equal(toolRead.status, 'ok')
+  assert.equal(toolRead.output.action, 'read')
+  assert.equal(toolRead.output.writeEnabled, false)
+
+  const toolUpdate = await executeClientTool(
+    'user_identity',
+    { action: 'update', fields: { campus: '渭水校区' } },
+    ctx
+  )
+  assert.equal(toolUpdate.status, 'error')
+  assert.equal(toolUpdate.output.disabled, true)
+
+  const enabledWrite = writeUserIdentity(
+    { campus: '渭水校区', grade: '大二', notes: ['喜欢早睡'] },
+    undefined,
+    { embedded: true, storage, writeEnabled: true }
+  )
+  assert.equal(enabledWrite.ok, true)
+  assert.equal(enabledWrite.profile.campus, '渭水校区')
+  assert.equal(enabledWrite.profile.grade, '大二')
+  assert.deepEqual(enabledWrite.profile.notes, ['喜欢早睡'])
+
+  const persisted = readUserIdentity({ embedded: true, storage, writeEnabled: true })
+  assert.equal(persisted.profile.campus, '渭水校区')
+  assert.equal(persisted.profile.school, '长安大学')
+
+  const cleared = writeUserIdentity({}, ['grade', 'notes'], {
+    embedded: true,
+    storage,
+    writeEnabled: true,
+  })
+  assert.equal(cleared.ok, true)
+  assert.equal(cleared.profile.grade, null)
+  assert.deepEqual(cleared.profile.notes, [])
+  assert.equal(cleared.profile.campus, '渭水校区')
+
+  resetUserIdentity({ storage })
+  assert.equal(readUserIdentity({ embedded: true, storage }).profile.campus, null)
+})
+
+test('minimal main system prompts mention only user_identity and worker instructions stay decoupled', () => {
+  for (const embedded of [true, false]) {
+    const prompt = buildMainSystemPrompt(embedded)
+    assert.ok(prompt.includes('user_identity'))
+    assert.equal(prompt.includes('长安大学'), false)
+    assert.equal(prompt.includes('同学'), false)
+    assert.equal(prompt.includes('OpenUI Lang'), false)
+    assert.equal(prompt.includes('get_current_time'), false)
+    assert.equal(prompt.includes('calculate'), false)
+    assert.equal(prompt.includes('plan_steps'), false)
+  }
+
+  const schemas = clientToolSchemas()
+  assert.deepEqual(
+    schemas.map((item) => item.name),
+    ['user_identity', 'get_current_time', 'calculate', 'plan_steps', COMPOSE_OPENUI_TOOL_NAME]
+  )
+
+  const workerPrompt = openUiWorkerInstructions()
+  assert.ok(workerPrompt.startsWith('You are a dedicated OpenUI Lang UI generator.'))
+  assert.equal(workerPrompt.includes('长安大学'), false)
+  assert.equal(workerPrompt.includes('MyCHU'), false)
+  assert.equal(workerPrompt.includes('campus'), false)
+})
+
+test('get_current_time and plan_steps handle valid and invalid inputs', async () => {
   const timeRes = await executeClientTool(
     'get_current_time',
     { offset_days: 7, target_date: '2026-12-31' },
@@ -64,30 +177,9 @@ test('get_current_time, plan_steps, and validate_openui handle valid and invalid
   )
   assert.equal(plan.status, 'ok')
   assert.equal(plan.output.steps.length, 2)
-
-  const validUi = await executeClientTool(
-    'validate_openui',
-    { program: 'root = Col([Markdown("已完成校验")])' },
-    ctx
-  )
-  assert.equal(validUi.status, 'ok')
-  assert.equal(validUi.output.valid, true)
-  assert.equal(validUi.output.issue, null)
-
-  const invalidUi = await executeClientTool(
-    'validate_openui',
-    { program: 'root = Col([MissingRef])' },
-    ctx
-  )
-  assert.equal(invalidUi.status, 'ok')
-  assert.equal(invalidUi.output.valid, false)
-  assert.ok(invalidUi.output.issue)
-
-  assert.equal(clientToolSchemas().length, 4)
-  assert.ok(AGENT_SYSTEM_INSTRUCTIONS.includes('OpenUI Lang'))
 })
 
-test('multi-step protocol helpers filter orphaned tool_use and sum usage', () => {
+test('multi-step protocol helpers filter orphaned tool_use, preserve user/assistant alternation, and sum usage', () => {
   let reply = {
     id: 'a1',
     role: 'assistant',
@@ -156,7 +248,6 @@ test('multi-step protocol helpers filter orphaned tool_use and sum usage', () =>
     content: '{"result":42}',
     status: 'ok',
   })
-  // Also simulate an orphan unanswered tool_use (e.g. stopped mid-step)
   reply.blocks.push({
     type: 'tool_use',
     id: 'orphan-tool',
@@ -179,6 +270,46 @@ test('multi-step protocol helpers filter orphaned tool_use and sum usage', () =>
     true
   )
 
+  // Verify terminal compose_openui historical turn keeps strict user/assistant alternation for the next round
+  const uiRoundUser = { id: 'u-ui', role: 'user', content: '画一个分压计算器', files: [], createdAt: 1000 }
+  const uiRoundReply = {
+    id: 'a-ui',
+    role: 'assistant',
+    createdAt: 1100,
+    model: 'deepseek-flash',
+    openUi: true,
+    openUiFormat: 'tool',
+    prefix: true,
+    status: 'done',
+    stopReason: 'end_turn',
+    blocks: [
+      { type: 'text', text: '下面给出公式与说明，并附带交互计算器。' },
+      {
+        type: 'tool_use',
+        id: 'ui-call-1',
+        name: 'compose_openui',
+        input: { title: '分压计算器', instructions: 'Build a voltage divider calculator' },
+      },
+      {
+        type: 'openui_widget',
+        tool_use_id: 'ui-call-1',
+        title: '分压计算器',
+        phase: 'done',
+        program: 'root = Col([Text("ok")])',
+      },
+      {
+        type: 'tool_result',
+        tool_use_id: 'ui-call-1',
+        content: '{"rendered":true,"title":"分压计算器"}',
+        status: 'ok',
+      },
+    ],
+  }
+  const followUpUser = { id: 'u-next', role: 'user', content: '再解释一下负载效应', files: [], createdAt: 2000 }
+  const nextReq = toRequestMessages([uiRoundUser, uiRoundReply], followUpUser)
+  const roles = nextReq.filter((m) => m.role !== 'latest_reminder').map((m) => m.role)
+  assert.deepEqual(roles, ['user', 'assistant', 'user', 'assistant', 'user'])
+
   const summed = mergeUsage(
     { input_tokens: 100, cache_creation_input_tokens: 10, cache_read_input_tokens: 20, output_tokens: 30 },
     { input_tokens: 150, cache_creation_input_tokens: 0, cache_read_input_tokens: 50, output_tokens: 40 }
@@ -191,8 +322,8 @@ test('multi-step protocol helpers filter orphaned tool_use and sum usage', () =>
   })
 })
 
-test('buildReplyView preserves chronological segments and stats aggregates multi-step fields', () => {
-  const user = { id: 'u1', role: 'user', content: '帮我算', files: [], createdAt: 100 }
+test('buildReplyView maps compose_openui and openui_widget cleanly and stats aggregates multi-step fields', () => {
+  const user = { id: 'u1', role: 'user', content: '帮我算并做个滑块', files: [], createdAt: 100 }
   const reply = {
     id: 'a1',
     role: 'assistant',
@@ -203,7 +334,7 @@ test('buildReplyView preserves chronological segments and stats aggregates multi
     model: 'deepseek-flash',
     thinking: true,
     openUi: true,
-    openUiFormat: 'raw-document',
+    openUiFormat: 'tool',
     prefix: true,
     status: 'done',
     stepCount: 2,
@@ -221,18 +352,39 @@ test('buildReplyView preserves chronological segments and stats aggregates multi
       { type: 'tool_use', id: 'c1', name: 'calculate', input: { expression: '2+3' } },
       { type: 'tool_result', tool_use_id: 'c1', content: '{"formatted":"5"}', status: 'ok' },
       { type: 'thinking', thinking: '思考二', startedAt: 400, endedAt: 500 },
-      { type: 'text', text: 'root = Col([Markdown("结果是 5")])' },
+      { type: 'text', text: '结果是 5。' },
+      {
+        type: 'tool_use',
+        id: 'ui-1',
+        name: 'compose_openui',
+        input: { title: '滑块工具', instructions: 'slider' },
+      },
+      {
+        type: 'openui_widget',
+        tool_use_id: 'ui-1',
+        title: '滑块工具',
+        phase: 'done',
+        program: 'root = Col([Markdown("结果是 5")])',
+      },
+      {
+        type: 'tool_result',
+        tool_use_id: 'ui-1',
+        content: '{"rendered":true}',
+        status: 'ok',
+      },
     ],
   }
 
   const view = buildReplyView(reply, false)
   assert.deepEqual(
     view.segments.map((s) => s.type),
-    ['thinking', 'text', 'client_tool', 'thinking', 'text']
+    ['thinking', 'text', 'client_tool', 'thinking', 'text', 'openui_widget']
   )
   assert.equal(view.segments[1].isFinal, false)
-  assert.equal(view.segments[4].isFinal, true)
+  assert.equal(view.segments[4].isFinal, false)
   assert.equal(view.segments[2].status, 'done')
+  assert.equal(view.segments[5].phase, 'done')
+  assert.equal(view.segments[5].program, 'root = Col([Markdown("结果是 5")])')
 
   const stats = computeConversationStats({
     id: 's1',
@@ -246,4 +398,18 @@ test('buildReplyView preserves chronological segments and stats aggregates multi
   assert.equal(stats.toolMs, 15)
   assert.equal(stats.totalTokens, 300 + 10 + 50 + 70)
   assert.equal(stats.contextUsedTokens, 200 + 50)
+})
+
+test('createLatestReminder outputs date, weekday, local HH:mm time, and interface language', () => {
+  const sample = new Date(2026, 11, 1, 9, 5, 30)
+  const expectedWeekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' }).format(sample)
+  const result = createLatestReminder({ locale: 'zh-CN' }, sample)
+  const parts = result.split(',')
+  assert.equal(parts.length, 4)
+  assert.equal(parts[0], '2026-12-01')
+  assert.equal(parts[1], expectedWeekday)
+  assert.equal(parts[2], '09:05')
+  assert.ok(parts[3].length > 0)
+  assert.equal(result.includes('陕西西安'), false)
+  assert.equal(result.includes('Web'), false)
 })

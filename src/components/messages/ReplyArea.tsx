@@ -20,6 +20,7 @@ import {
   MdCheckCircleOutline,
   MdChecklist,
   MdErrorOutline,
+  MdPersonOutline,
   MdRadioButtonChecked,
   MdRadioButtonUnchecked,
   MdSchedule,
@@ -654,6 +655,29 @@ export const ClientToolRow = memo(function ClientToolRow({ step }: { step: Clien
     } else if (output) {
       valueText = output.valid === true ? t('toolStatusDone') : String(output.issue ?? t('toolStatusFailed'))
     }
+  } else if (step.name === 'user_identity') {
+    icon = <MdPersonOutline size={15} />
+    const action = step.input.action === 'update' ? 'update' : 'read'
+    title = t(action === 'update' ? 'toolUserIdentityUpdateLabel' : 'toolUserIdentityLabel')
+    if (wip) {
+      valueText = t('toolStatusRunning')
+    } else if (failed) {
+      valueText =
+        output?.disabled === true
+          ? t('toolUserIdentityDisabled')
+          : typeof output?.error === 'string'
+            ? output.error
+            : t('toolStatusFailed')
+    } else if (output) {
+      const identity =
+        output.identity !== null && typeof output.identity === 'object' && !Array.isArray(output.identity)
+          ? (output.identity as Record<string, unknown>)
+          : null
+      const summary = [identity?.school, identity?.role, identity?.addressAs]
+        .filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
+        .join(' · ')
+      valueText = summary || t('toolStatusDone')
+    }
   } else if (wip) {
     valueText = t('toolStatusRunning')
   } else if (failed) {
@@ -725,3 +749,33 @@ const ReadLinkRow = ({ step, isLast }: { step: ReadLinkStep; isLast: boolean }) 
     </ToolRow>
   )
 }
+
+/** 独立的 OpenUI 构思提示条：只显示「正在构思交互」，不展示任何思考原文、预览或展开开关。 */
+export const OpenUiThinkingBar = memo(function OpenUiThinkingBar() {
+  const t = useTranslate()
+  return (
+    <div className={styles.openUiThinkingBar}>
+      <span className={styles.titleRow}>
+        <span className={styles.titleIcon}>
+          <MdWidgets size={16} />
+        </span>
+        <span className={clsx(styles.titleText, styles.shimmer)}>{t('openUiDesigning')}</span>
+      </span>
+    </div>
+  )
+})
+
+/** OpenUI 组件生成失败时的紧凑提示条 */
+export const OpenUiErrorNotice = memo(function OpenUiErrorNotice() {
+  const t = useTranslate()
+  return (
+    <div className={clsx(styles.toolCard, styles.toolCardFailed)}>
+      <div className={styles.toolCardHeader}>
+        <span className={styles.toolCardIcon}>
+          <MdErrorOutline size={15} />
+        </span>
+        <span className={styles.toolCardTitle}>{t('openUiDesignFailed')}</span>
+      </div>
+    </div>
+  )
+})

@@ -23,7 +23,13 @@ import { SiteThumbnails } from '../search/SiteLogo.js'
 import { toggleSearchPanel, useSearchPanel } from '../search/searchPanelState.js'
 import { ReadAloudButton } from './ReadAloudButton.js'
 import { CopyButton } from './CopyButton.js'
-import { ClientToolRow, ServerToolSegment, ThinkingStepBar } from './ReplyArea.js'
+import {
+  ClientToolRow,
+  OpenUiErrorNotice,
+  OpenUiThinkingBar,
+  ServerToolSegment,
+  ThinkingStepBar,
+} from './ReplyArea.js'
 import { useReplyView } from './useReplyView.js'
 import { OpenUiReplyBody } from './OpenUiReplyBody.js'
 import {
@@ -202,6 +208,36 @@ export const AssistantMessage = memo(function AssistantMessage({
                 )
               case 'client_tool':
                 return <ClientToolRow key={segment.key} step={segment} />
+              case 'openui_widget': {
+                if (segment.phase === 'error') {
+                  return <OpenUiErrorNotice key={segment.key} />
+                }
+                const readyToStreamUi =
+                  segment.program.trim() !== '' &&
+                  (segment.phase === 'done' || isOpenUiDocument(segment.program))
+                if (segment.phase === 'thinking' || !readyToStreamUi) {
+                  return <OpenUiThinkingBar key={segment.key} />
+                }
+                return (
+                  <OpenUiReplyBody
+                    key={segment.key}
+                    sessionId={sessionId}
+                    messageId={message.id}
+                    parts={[
+                      {
+                        type: 'openui',
+                        offset: 1000 + segment.blockIndex,
+                        program: segment.program,
+                        closed: true,
+                        tooLarge: false,
+                      },
+                    ]}
+                    streaming={streaming && segment.phase === 'streaming'}
+                    sources={view.sources}
+                    savedState={message.openUiState}
+                  />
+                )
+              }
               case 'search':
               case 'open':
               case 'find':
