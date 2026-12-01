@@ -1,31 +1,18 @@
-import { getRegionName, provinces, type UserLocation } from '../location.js'
 import type { Locale } from '../settings.js'
 import { formatDate } from '../../utils/format.js'
 import { translate } from '../../i18n/index.js'
-import { isEmbedded } from '../../mychu/host.js'
 
-const locationName = (location: UserLocation | null, locale: Locale): string => {
-  if (!location) {
-    return ''
-  }
-  if (location.region === 'CN' && locale === 'zh-CN') {
-    const province = provinces.find((item) => item.code === location.province)
-    const city = province?.cities.find((item) => item.code === location.city)
-    return city?.name ?? province?.name ?? getRegionName('CN', locale)
-  }
-  return getRegionName(location.region, locale)
-}
+const formatLocalTime = (date: Date): string =>
+  `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 
-/** 模型约定的五项信息；日期与星期使用浏览器本地时区，避免 UTC 日期跨日。 */
+/** 模型约定的四项时间与语言信息；日期、星期与时间均使用本地时区。 */
 export const createLatestReminder = (
-  { locale, location }: { locale: Locale; location: UserLocation | null },
+  { locale }: { locale: Locale },
   now = new Date()
-): string => {
-  return [
+): string =>
+  [
     formatDate(now),
     new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(now),
-    isEmbedded() ? '陕西西安' : locationName(location, locale),
-    'Web',
+    formatLocalTime(now),
     translate('latestReminderLanguage'),
   ].join(',')
-}
