@@ -64,24 +64,60 @@ export const hasHostBridge = (): boolean => {
   return Boolean(bridge?.postMessage) && Boolean(bridge?.addEventListener)
 }
 
-export const callHost = <T>(method: string, params?: unknown): Promise<T> => {
+export type CallHostOptions = {
+  timeoutMs?: number
+  signal?: AbortSignal
+}
+
+export const callHost = <T>(
+  method: string,
+  params?: unknown,
+  options?: CallHostOptions
+): Promise<T> => {
   install()
+  if (options?.signal?.aborted) {
+    return Promise.reject(new Error('aborted'))
+  }
   const bridge = getBridge()
   if (!bridge?.postMessage) {
     return Promise.reject(new Error('host_bridge_unavailable'))
   }
+  const timeoutMs = options?.timeoutMs ?? 15_000
   const id = `${Date.now()}-${++sequence}`
   return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
+    const cleanup = () => {
+      clearTimeout(timer)
+      options?.signal?.removeEventListener('abort', onAbort)
+    }
+    const onAbort = () => {
+      if (!pending.has(id)) { return }
       pending.delete(id)
+      cleanup()
+      reject(new Error('aborted'))
+    }
+    const timer = setTimeout(() => {
+      if (!pending.has(id)) { return }
+      pending.delete(id)
+      cleanup()
       reject(new Error('host_timeout'))
-    }, 15_000)
-    pending.set(id, { resolve: (value) => resolve(value as T), reject, timer })
+    }, timeoutMs)
+    options?.signal?.addEventListener('abort', onAbort, { once: true })
+    pending.set(id, {
+      resolve: (value) => {
+        cleanup()
+        resolve(value as T)
+      },
+      reject: (reason) => {
+        cleanup()
+        reject(reason)
+      },
+      timer,
+    })
     try {
       bridge.postMessage?.(JSON.stringify({ id, method, params }))
     } catch (error) {
       pending.delete(id)
-      clearTimeout(timer)
+      cleanup()
       reject(error instanceof Error ? error : new Error('host_post_failed'))
     }
   })

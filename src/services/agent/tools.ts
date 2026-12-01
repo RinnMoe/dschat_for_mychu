@@ -1,12 +1,17 @@
+import { callHost } from '../../mychu/bridge.js'
+import { hostTools } from '../../mychu/host.js'
 import type { ClientTool } from '../api/types.js'
 import { readUserIdentity, writeUserIdentity } from './userIdentity.js'
 
 export const COMPOSE_OPENUI_TOOL_NAME = 'compose_openui'
+export const FEEDBACK_LIST_TOOL_NAME = 'mychu_feedback_list'
+export const FEEDBACK_SUBMIT_TOOL_NAME = 'mychu_feedback_submit'
 
 export type AgentToolExecutionContext = {
   signal: AbortSignal
   sessionId: string
   stepIndex: number
+  callHostImpl?: typeof callHost
 }
 
 export type AgentToolResult = {
@@ -619,6 +624,164 @@ const composeOpenUiTool: AgentToolDefinition = {
   }),
 }
 
+const feedbackListTool: AgentToolDefinition = {
+  schema: {
+    name: FEEDBACK_LIST_TOOL_NAME,
+    description:
+      'Query MyCHU 建言献策 (public proposals & roadmap). Use before submitting a new proposal to check for duplicates or to view the user’s own proposals and their review/development status.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description: 'Optional keyword to match in proposal title or body.',
+        },
+        category: {
+          type: 'string',
+          description: 'Optional category prefix such as BUG, 新功能, or 功能优化.',
+        },
+        mine: {
+          type: 'boolean',
+          description: 'When true, list only proposals created by this device anonymous identity.',
+        },
+        limit: {
+          type: 'integer',
+          description: 'Maximum items to return (1-20, default 10).',
+        },
+        offset: {
+          type: 'integer',
+          description: 'Pagination offset (>= 0, default 0).',
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  execute: async (input, context) => {
+    const query = typeof input.query === 'string' ? input.query.trim() : undefined
+    const category = typeof input.category === 'string' ? input.category.trim() : undefined
+    const mine = input.mine === true
+    let limit = 10
+    if (input.limit !== undefined) {
+      if (typeof input.limit !== 'number' || !Number.isInteger(input.limit) || input.limit < 1 || input.limit > 20) {
+        return { status: 'error', output: { error: 'limit must be an integer between 1 and 20' } }
+      }
+      limit = input.limit
+    }
+    let offset = 0
+    if (input.offset !== undefined) {
+      if (typeof input.offset !== 'number' || !Number.isInteger(input.offset) || input.offset < 0 || input.offset > 10000) {
+        return { status: 'error', output: { error: 'offset must be an integer between 0 and 10000' } }
+      }
+      offset = input.offset
+    }
+    const invokeHost = context.callHostImpl ?? callHost
+    try {
+      const result = await invokeHost<Record<string, unknown>>(
+        'tool.feedback.list',
+        {
+          ...(query ? { query } : {}),
+          ...(category ? { category } : {}),
+          mine,
+          limit,
+          offset,
+        },
+        { timeoutMs: 20_000, signal: context.signal }
+      )
+      if (result.ok === false) {
+        return { status: 'error', output: result }
+      }
+      return { status: 'ok', output: result }
+    } catch (error) {
+      return {
+        status: 'error',
+        output: { error: error instanceof Error ? error.message : String(error) },
+      }
+    }
+  },
+}
+
+const feedbackSubmitTool: AgentToolDefinition = {
+  schema: {
+    name: FEEDBACK_SUBMIT_TOOL_NAME,
+    description:
+      'Draft and submit a suggestion or bug report to MyCHU 建言献策. Always opens a native confirmation & editing sheet in MyCHU so the user can review and confirm before anything is sent. Supports public proposals (visibility="public", requires title 3-120 chars and content 3-4000 chars, never include personal contact info) and private developer feedback (visibility="private", requires category and content, optional contact).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        visibility: {
+          type: 'string',
+          enum: ['public', 'private'],
+          description: 'Defaults to "public".',
+        },
+        title: {
+          type: 'string',
+          description: 'Required for public proposals (3-120 characters).',
+        },
+        category: {
+          type: 'string',
+          enum: ['bug', 'suggestion', 'other'],
+          description: 'Used when visibility is "private" (defaults to "suggestion").',
+        },
+        content: {
+          type: 'string',
+          description: 'Detailed suggestion or problem description (3-4000 characters).',
+        },
+        contact: {
+          type: 'string',
+          description: 'Optional contact info (max 255 characters), only allowed when visibility is "private".',
+        },
+      },
+      required: ['content'],
+      additionalProperties: false,
+    },
+  },
+  execute: async (input, context) => {
+    const visibility = input.visibility === 'private' ? 'private' : 'public'
+    const title = typeof input.title === 'string' ? input.title.trim() : ''
+    const content = typeof input.content === 'string' ? input.content.trim() : ''
+    const category =
+      input.category === 'bug' || input.category === 'other' || input.category === 'suggestion'
+        ? input.category
+        : 'suggestion'
+    const contact =
+      visibility === 'private' && typeof input.contact === 'string' ? input.contact.trim() : ''
+
+    if (content.length < 3 || content.length > 4000) {
+      return { status: 'error', output: { error: 'content must be between 3 and 4000 characters' } }
+    }
+    if (visibility === 'public' && (title.length < 3 || title.length > 120)) {
+      return { status: 'error', output: { error: 'title must be between 3 and 120 characters for public proposals' } }
+    }
+    if (contact.length > 255) {
+      return { status: 'error', output: { error: 'contact must not exceed 255 characters' } }
+    }
+
+    const invokeHost = context.callHostImpl ?? callHost
+    try {
+      const result = await invokeHost<Record<string, unknown>>(
+        'tool.feedback.submit',
+        {
+          visibility,
+          title,
+          category,
+          content,
+          ...(contact ? { contact } : {}),
+        },
+        { timeoutMs: 300_000, signal: context.signal }
+      )
+      if (result.submitted === true || result.cancelled === true) {
+        return { status: 'ok', output: result }
+      }
+      return { status: 'error', output: result }
+    } catch (error) {
+      return {
+        status: 'error',
+        output: { error: error instanceof Error ? error.message : String(error) },
+      }
+    }
+  },
+}
+
 const REGISTERED_TOOLS: AgentToolDefinition[] = [
   userIdentityTool,
   getCurrentTimeTool,
@@ -627,11 +790,28 @@ const REGISTERED_TOOLS: AgentToolDefinition[] = [
   composeOpenUiTool,
 ]
 
-const TOOL_MAP = new Map<string, AgentToolDefinition>(
-  REGISTERED_TOOLS.map((tool) => [tool.schema.name, tool])
-)
+const HOST_TOOLS: { capability: string; definition: AgentToolDefinition }[] = [
+  { capability: 'feedback.list', definition: feedbackListTool },
+  { capability: 'feedback.submit', definition: feedbackSubmitTool },
+]
 
-export const clientToolSchemas = (): ClientTool[] => REGISTERED_TOOLS.map((tool) => tool.schema)
+const TOOL_MAP = new Map<string, AgentToolDefinition>([
+  ...REGISTERED_TOOLS.map((tool): [string, AgentToolDefinition] => [tool.schema.name, tool]),
+  ...HOST_TOOLS.map(({ definition }): [string, AgentToolDefinition] => [
+    definition.schema.name,
+    definition,
+  ]),
+])
+
+export const clientToolSchemas = (availableHostTools = hostTools()): ClientTool[] => {
+  const allowed = new Set(availableHostTools)
+  return [
+    ...REGISTERED_TOOLS.map((tool) => tool.schema),
+    ...HOST_TOOLS.filter((item) => allowed.has(item.capability)).map(
+      (item) => item.definition.schema
+    ),
+  ]
+}
 
 export const executeClientTool = async (
   name: string,

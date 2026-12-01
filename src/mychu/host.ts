@@ -22,6 +22,7 @@ export type HostConfig = {
   themeCss?: string
   themeSeed?: string
   userIdentity?: HostUserIdentity | null
+  hostTools?: string[]
 }
 
 export const hostConfig = (): HostConfig => {
@@ -51,4 +52,17 @@ export const hostUserIdentity = (): { role: string | null; campus: string | null
   const role = typeof raw.role === 'string' && raw.role.trim() ? raw.role.trim() : null
   const campus = typeof raw.campus === 'string' && raw.campus.trim() ? raw.campus.trim() : null
   return { role, campus }
+}
+
+export const hostTools = (): string[] => {
+  if (!isEmbedded()) {
+    return []
+  }
+  const raw = hostConfig().hostTools
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  return Array.from(
+    new Set(raw.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).map((item) => item.trim()))
+  )
 }

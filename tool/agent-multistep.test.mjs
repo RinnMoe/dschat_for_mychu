@@ -6,6 +6,8 @@ register('./ts-resolve-loader.mjs', import.meta.url)
 
 const {
   COMPOSE_OPENUI_TOOL_NAME,
+  FEEDBACK_LIST_TOOL_NAME,
+  FEEDBACK_SUBMIT_TOOL_NAME,
   clientToolSchemas,
   evaluateMathExpression,
   executeClientTool,
@@ -174,10 +176,24 @@ test('minimal main system prompts mention only user_identity and worker instruct
     assert.equal(prompt.includes('plan_steps'), false)
   }
 
-  const schemas = clientToolSchemas()
+  const baseSchemas = clientToolSchemas([])
   assert.deepEqual(
-    schemas.map((item) => item.name),
+    baseSchemas.map((item) => item.name),
     ['user_identity', 'get_current_time', 'calculate', 'plan_steps', COMPOSE_OPENUI_TOOL_NAME]
+  )
+
+  const withFeedback = clientToolSchemas(['feedback.list', 'feedback.submit'])
+  assert.deepEqual(
+    withFeedback.map((item) => item.name),
+    [
+      'user_identity',
+      'get_current_time',
+      'calculate',
+      'plan_steps',
+      COMPOSE_OPENUI_TOOL_NAME,
+      FEEDBACK_LIST_TOOL_NAME,
+      FEEDBACK_SUBMIT_TOOL_NAME,
+    ]
   )
 
   const workerPrompt = openUiWorkerInstructions()
@@ -449,4 +465,82 @@ test('createLatestReminder outputs date, weekday, local HH:mm time, and interfac
   assert.ok(parts[3].length > 0)
   assert.equal(result.includes('陕西西安'), false)
   assert.equal(result.includes('Web'), false)
+})
+
+test('mychu_feedback_list and mychu_feedback_submit validate inputs and handle host responses', async () => {
+  const calls = []
+  const listRes = await executeClientTool(
+    FEEDBACK_LIST_TOOL_NAME,
+    { query: '课表', category: '新功能', mine: true, limit: 5 },
+    {
+      ...ctx,
+      callHostImpl: async (method, params) => {
+        calls.push({ method, params })
+        return { totalMatched: 1, count: 1, proposals: [{ id: 'p1', title: '新功能#1 课表导出' }] }
+      },
+    }
+  )
+  assert.equal(listRes.status, 'ok')
+  assert.equal(listRes.output.count, 1)
+  assert.equal(calls[0].method, 'tool.feedback.list')
+  assert.equal(calls[0].params.query, '课表')
+
+  const badLimit = await executeClientTool(FEEDBACK_LIST_TOOL_NAME, { limit: 99 }, ctx)
+  assert.equal(badLimit.status, 'error')
+
+  const shortTitle = await executeClientTool(
+    FEEDBACK_SUBMIT_TOOL_NAME,
+    { visibility: 'public', title: 'ab', content: '希望支持这个功能' },
+    ctx
+  )
+  assert.equal(shortTitle.status, 'error')
+
+  const shortContent = await executeClientTool(
+    FEEDBACK_SUBMIT_TOOL_NAME,
+    { visibility: 'private', content: 'hi' },
+    ctx
+  )
+  assert.equal(shortContent.status, 'error')
+
+  let submittedPayload
+  const publicOk = await executeClientTool(
+    FEEDBACK_SUBMIT_TOOL_NAME,
+    {
+      visibility: 'public',
+      title: '新功能# 课表桌面小组件',
+      content: '希望增加支持本周课程的桌面小组件。',
+      contact: '123456@example.com',
+    },
+    {
+      ...ctx,
+      callHostImpl: async (method, params) => {
+        submittedPayload = { method, params }
+        return { submitted: true, visibility: 'public', pendingReview: true }
+      },
+    }
+  )
+  assert.equal(publicOk.status, 'ok')
+  assert.equal(submittedPayload.method, 'tool.feedback.submit')
+  assert.equal('contact' in submittedPayload.params, false)
+
+  const cancelled = await executeClientTool(
+    FEEDBACK_SUBMIT_TOOL_NAME,
+    { visibility: 'public', title: '新功能# 测试取消', content: '用户会在弹窗点取消。' },
+    {
+      ...ctx,
+      callHostImpl: async () => ({ submitted: false, cancelled: true, message: '用户取消了提交。' }),
+    }
+  )
+  assert.equal(cancelled.status, 'ok')
+  assert.equal(cancelled.output.cancelled, true)
+
+  const gateError = await executeClientTool(
+    FEEDBACK_SUBMIT_TOOL_NAME,
+    { visibility: 'private', category: 'bug', content: '反馈遇到问题。' },
+    {
+      ...ctx,
+      callHostImpl: async () => ({ submitted: false, error: 'agreement_or_remote_disabled' }),
+    }
+  )
+  assert.equal(gateError.status, 'error')
 })
