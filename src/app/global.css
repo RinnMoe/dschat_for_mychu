@@ -1,8 +1,6 @@
 :root {
   --message-list-max-width: 840px;
   --message-list-padding-horizontal: 44px;
-  --mychu-shimmer-base: var(--dsw-alias-label-secondary);
-  --mychu-shimmer-glint: color-mix(in srgb, var(--dsw-alias-label-secondary) 16%, #ffffff);
 }
 
 @media (max-width: 1023px) {
@@ -30,6 +28,8 @@ body {
 
   --scroll-color: rgba(0, 0, 0, 0.08);
   --scroll-color-hover: rgba(0, 0, 0, 0.15);
+  --mychu-shimmer-base: var(--dsw-alias-label-secondary);
+  --mychu-shimmer-glint: color-mix(in srgb, var(--dsw-alias-label-secondary) 18%, #ffffff);
 }
 
 body[data-ds-dark-theme] {
@@ -86,11 +86,11 @@ textarea,
   -webkit-text-fill-color: transparent;
   background: linear-gradient(
       100deg,
-      var(--mychu-shimmer-base) 0%,
-      var(--mychu-shimmer-base) 38%,
-      var(--mychu-shimmer-glint) 50%,
-      var(--mychu-shimmer-base) 62%,
-      var(--mychu-shimmer-base) 100%
+      var(--mychu-shimmer-base, var(--dsw-alias-label-secondary)) 0%,
+      var(--mychu-shimmer-base, var(--dsw-alias-label-secondary)) 38%,
+      var(--mychu-shimmer-glint, #ffffff) 50%,
+      var(--mychu-shimmer-base, var(--dsw-alias-label-secondary)) 62%,
+      var(--mychu-shimmer-base, var(--dsw-alias-label-secondary)) 100%
     )
     0 0 / 280% 100% no-repeat;
   -webkit-background-clip: text;
@@ -110,8 +110,8 @@ textarea,
 
 @media (prefers-reduced-motion: reduce) {
   .mychu-shimmer-text {
-    color: var(--mychu-shimmer-base);
-    -webkit-text-fill-color: var(--mychu-shimmer-base);
+    color: var(--mychu-shimmer-base, var(--dsw-alias-label-secondary));
+    -webkit-text-fill-color: var(--mychu-shimmer-base, var(--dsw-alias-label-secondary));
     background: none;
     animation: none;
   }
