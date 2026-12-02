@@ -101,7 +101,9 @@ export const App = () => {
                 {isMobile ? <MobileHeader /> : null}
                 {(!ready ? initError : sessionLoadError) || !isEmbedded() ? (
                   <div className={styles.loadingState} role="status" aria-live="polite">
-                    <span>
+                    <span
+                      className={(!ready ? initError : sessionLoadError) ? undefined : 'mychu-shimmer-text'}
+                    >
                       {(!ready ? initError : sessionLoadError)
                         ? t(!ready ? 'sessionListLoadFailed' : 'sessionLoadFailed')
                         : t('sessionLoading')}

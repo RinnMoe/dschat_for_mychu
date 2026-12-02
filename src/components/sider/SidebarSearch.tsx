@@ -19,7 +19,11 @@ export const SidebarSearchResults = ({
     return <div className={styles.hint}>{t('searchConversationsHint')}</div>
   }
   if (loading) {
-    return <div className={styles.hint}>{t('searching')}</div>
+    return (
+      <div className={styles.hint}>
+        <span className="mychu-shimmer-text">{t('searching')}</span>
+      </div>
+    )
   }
   if (hits.length === 0) {
     return <div className={styles.hint}>{t('searchNoResults')}</div>

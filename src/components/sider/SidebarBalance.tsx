@@ -45,7 +45,7 @@ export function SidebarBalance() {
     return (
       <span className={styles.balance} role="status">
         {currency}
-        {t('balanceLoading')}
+        <span className="mychu-shimmer-text">{t('balanceLoading')}</span>
       </span>
     )
   }

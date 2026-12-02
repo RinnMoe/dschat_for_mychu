@@ -1,6 +1,8 @@
 :root {
   --message-list-max-width: 840px;
   --message-list-padding-horizontal: 44px;
+  --mychu-shimmer-base: var(--dsw-alias-label-secondary);
+  --mychu-shimmer-glint: color-mix(in srgb, var(--dsw-alias-label-secondary) 16%, #ffffff);
 }
 
 @media (max-width: 1023px) {
@@ -33,6 +35,8 @@ body {
 body[data-ds-dark-theme] {
   --scroll-color: rgba(255, 255, 255, 0.15);
   --scroll-color-hover: rgba(255, 255, 255, 0.24);
+  --mychu-shimmer-base: color-mix(in srgb, var(--dsw-alias-label-secondary) 72%, var(--dsw-alias-bg-base));
+  --mychu-shimmer-glint: color-mix(in srgb, var(--dsw-alias-label-primary) 92%, #ffffff);
 }
 
 body.change-theme *,
@@ -75,4 +79,40 @@ textarea,
 
 @keyframes mychu-enter-message {
   from { opacity: 0; transform: translateY(8px); }
+}
+
+.mychu-shimmer-text {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  background: linear-gradient(
+      100deg,
+      var(--mychu-shimmer-base) 0%,
+      var(--mychu-shimmer-base) 38%,
+      var(--mychu-shimmer-glint) 50%,
+      var(--mychu-shimmer-base) 62%,
+      var(--mychu-shimmer-base) 100%
+    )
+    0 0 / 280% 100% no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: mychu-text-shimmer 2.1s cubic-bezier(0.35, 0, 0.25, 1) infinite;
+}
+
+@keyframes mychu-text-shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  62%,
+  100% {
+    background-position: 0% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mychu-shimmer-text {
+    color: var(--mychu-shimmer-base);
+    -webkit-text-fill-color: var(--mychu-shimmer-base);
+    background: none;
+    animation: none;
+  }
 }

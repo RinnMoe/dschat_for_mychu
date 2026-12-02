@@ -1,6 +1,6 @@
 import { useTranslate } from '../../i18n/index.js'
 import clsx from 'clsx'
-import { memo, useRef } from 'react'
+import { Fragment, memo, useRef } from 'react'
 import { IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
 import { describeReply } from '../../services/chat/describe.js'
 import { canContinueReply } from '../../services/chat/reply.js'
@@ -218,24 +218,27 @@ export const AssistantMessage = memo(function AssistantMessage({
                 if (segment.phase === 'thinking' || !readyToStreamUi) {
                   return <OpenUiThinkingBar key={segment.key} />
                 }
+                const generatingUi = streaming && segment.phase === 'streaming'
                 return (
-                  <OpenUiReplyBody
-                    key={segment.key}
-                    sessionId={sessionId}
-                    messageId={message.id}
-                    parts={[
-                      {
-                        type: 'openui',
-                        offset: 1000 + segment.blockIndex,
-                        program: segment.program,
-                        closed: true,
-                        tooLarge: false,
-                      },
-                    ]}
-                    streaming={streaming && segment.phase === 'streaming'}
-                    sources={view.sources}
-                    savedState={message.openUiState}
-                  />
+                  <Fragment key={segment.key}>
+                    {generatingUi ? <OpenUiThinkingBar label={t('openUiGenerating')} /> : null}
+                    <OpenUiReplyBody
+                      sessionId={sessionId}
+                      messageId={message.id}
+                      parts={[
+                        {
+                          type: 'openui',
+                          offset: 1000 + segment.blockIndex,
+                          program: segment.program,
+                          closed: true,
+                          tooLarge: false,
+                        },
+                      ]}
+                      streaming={generatingUi}
+                      sources={view.sources}
+                      savedState={message.openUiState}
+                    />
+                  </Fragment>
                 )
               }
               case 'search':
@@ -275,10 +278,8 @@ export const AssistantMessage = memo(function AssistantMessage({
         />
       ) : null}
       {waiting ? (
-        <div className={styles.waiting}>
-          {[0, 1, 2].map((index) => (
-            <span key={index} className={styles.waitingDot} />
-          ))}
+        <div className={styles.waiting} role="status">
+          <span className="mychu-shimmer-text">{t('messageGenerating')}</span>
         </div>
       ) : null}
       {notice?.presentation === 'response' ? (

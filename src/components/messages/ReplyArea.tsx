@@ -268,14 +268,15 @@ const SearchRow = ({
   if (wip) {
     body =
       step.queries.length > 0 ? (
-        <>
-          <span className={styles.prefix}>{t('toolSearchIntro')}</span>
-          <span className={styles.query} key={tick}>
-            {step.queries[tick % step.queries.length]}
+        <span className={styles.searchWip} key={tick}>
+          <span className={styles.shimmer}>
+            {`${t('toolSearchIntro')} ${step.queries[tick % step.queries.length]}`}
           </span>
-        </>
+        </span>
       ) : (
-        <span>{t(isImageSearchKind(step.kind) ? 'imageSearching' : 'messageSearching')}</span>
+        <span className={styles.shimmer}>
+          {t(isImageSearchKind(step.kind) ? 'imageSearching' : 'messageSearching')}
+        </span>
       )
   } else if (interrupted) {
     body = <span>{t('searchStopped')}</span>
@@ -370,6 +371,7 @@ const OpenRow = ({
   isLast: boolean
 }) => {
   const t = useTranslate()
+  const wip = step.pages.some((page) => page.status === 'wip')
   const allFailed = step.pages.every((page) => page.status === 'failed')
   const count = step.pages.length
   const intro = t(count === 1 ? 'toolOpenOneIntro' : 'toolOpensIntro', { count })
@@ -383,7 +385,7 @@ const OpenRow = ({
         t('toolOpenFail')
       ) : (
         <>
-          <span className={styles.intro}>{intro}</span>
+          <span className={clsx(styles.intro, wip && styles.shimmer)}>{intro}</span>
           {step.pages.slice(0, 5).map((page) => (
             <PageLink key={page.id} page={page} failedTip={t('toolOpenFailTooltip')} />
           ))}
@@ -409,6 +411,7 @@ const OpenRow = ({
 /** 边想边搜的页内查找：「查找关键词」+ 关键词标签 */
 const FindRow = ({ step, isLast }: { step: FindStep; isLast: boolean }) => {
   const t = useTranslate()
+  const wip = step.patterns.some((item) => item.status === 'wip')
   const allFailed = step.patterns.every((item) => item.status === 'failed')
   return (
     <ToolRow
@@ -419,7 +422,7 @@ const FindRow = ({ step, isLast }: { step: FindStep; isLast: boolean }) => {
         t('toolFindFail')
       ) : (
         <>
-          <span className={styles.intro}>{t('toolFindIntro')}</span>
+          <span className={clsx(styles.intro, wip && styles.shimmer)}>{t('toolFindIntro')}</span>
           {step.patterns.map((item) => (
             <Tooltip
               key={item.id}
@@ -589,7 +592,7 @@ export const ClientToolRow = memo(function ClientToolRow({ step }: { step: Clien
           <span className={styles.toolCardTitle}>
             {plan.summary || t('toolPlanLabel')}
           </span>
-          <span className={styles.toolCardMeta}>
+          <span className={clsx(styles.toolCardMeta, wip && styles.shimmer)}>
             {wip ? t('toolStatusRunning') : `${plan.steps.length}`}
           </span>
         </div>
@@ -738,7 +741,9 @@ export const ClientToolRow = memo(function ClientToolRow({ step }: { step: Clien
         </span>
         <span className={styles.toolCardTitle}>{title}</span>
         {valueText ? (
-          <span className={clsx(styles.toolCardValue, wip && styles.shimmer)}>{valueText}</span>
+          <span className={styles.toolCardValue}>
+            <span className={wip ? styles.shimmer : undefined}>{valueText}</span>
+          </span>
         ) : null}
         {hasDetail ? (
           <span className={styles.toolCardChevron}>
@@ -787,8 +792,12 @@ const ReadLinkRow = ({ step, isLast }: { step: ReadLinkStep; isLast: boolean }) 
   )
 }
 
-/** 独立的 OpenUI 构思提示条：只显示「正在构思交互」，不展示任何思考原文、预览或展开开关。 */
-export const OpenUiThinkingBar = memo(function OpenUiThinkingBar() {
+/** 独立的 OpenUI 构思/生成提示条：只显示指定状态文案，不展示任何思考原文、预览或展开开关。 */
+export const OpenUiThinkingBar = memo(function OpenUiThinkingBar({
+  label,
+}: {
+  label?: string
+} = {}) {
   const t = useTranslate()
   return (
     <div className={styles.openUiThinkingBar}>
@@ -796,7 +805,9 @@ export const OpenUiThinkingBar = memo(function OpenUiThinkingBar() {
         <span className={styles.titleIcon}>
           <MdWidgets size={16} />
         </span>
-        <span className={clsx(styles.titleText, styles.shimmer)}>{t('openUiDesigning')}</span>
+        <span className={clsx(styles.titleText, styles.shimmer)}>
+          {label ?? t('openUiDesigning')}
+        </span>
       </span>
     </div>
   )

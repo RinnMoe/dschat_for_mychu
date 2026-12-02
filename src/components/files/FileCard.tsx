@@ -64,7 +64,13 @@ export const FileCard = ({
       <div className={clsx(styles.icon, status === 'error' && onRetry && styles.retry)}>{icon}</div>
       <div className={styles.content}>
         <div className={styles.caption}>{name}</div>
-        <div className={styles.subCaption}>{description}</div>
+        <div className={styles.subCaption}>
+          {status === 'uploading' ? (
+            <span className="mychu-shimmer-text">{description}</span>
+          ) : (
+            description
+          )}
+        </div>
       </div>
       {fileLink && <a {...fileLink} aria-label={name} />}
       {onRemove ? (

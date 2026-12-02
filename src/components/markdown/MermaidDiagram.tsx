@@ -79,11 +79,13 @@ export const MermaidDiagram = memo(function MermaidDiagram({
   if (!code.trim() || !result.svg) {
     return (
       <div className="md-mermaid-status" role="status">
-        {!loading && !code.trim()
-          ? t('mermaidEmpty')
-          : !loading && result.failedCode === code
-            ? t('mermaidRenderFail')
-            : t('mermaidLoading')}
+        {!loading && !code.trim() ? (
+          t('mermaidEmpty')
+        ) : !loading && result.failedCode === code ? (
+          t('mermaidRenderFail')
+        ) : (
+          <span className="mychu-shimmer-text">{t('mermaidLoading')}</span>
+        )}
       </div>
     )
   }
