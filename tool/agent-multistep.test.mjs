@@ -31,6 +31,8 @@ const { computeConversationStats } = await import('../src/services/chat/stats.ts
 const { createLatestReminder } = await import('../src/services/chat/latestReminder.ts')
 const { AUDIO_CONSTRAINT_FALLBACKS, acquireAudioStream } = await import('../src/services/speech/recorder.ts')
 const { openUiWorkerInstructions } = await import('../src/services/openui/library.ts')
+const { DEFAULT_REASONING_EFFORT } = await import('../src/services/api/types.ts')
+const { resolveInitialReasoningMode, resolveInitialSearch } = await import('../src/services/settings.ts')
 
 const ctx = { signal: new AbortController().signal, sessionId: 's1', stepIndex: 0 }
 
@@ -165,10 +167,11 @@ test('user_identity reads host role/campus dynamically, omits removed fields, an
   assert.equal(readUserIdentity({ embedded: true, storage }).profile.college, null)
 })
 
-test('minimal main system prompts mention only user_identity and worker instructions stay decoupled', () => {
+test('main system prompts guide user_identity and proactive compose_openui while worker stays decoupled', () => {
   for (const embedded of [true, false]) {
     const prompt = buildMainSystemPrompt(embedded)
     assert.ok(prompt.includes('user_identity'))
+    assert.ok(prompt.includes(COMPOSE_OPENUI_TOOL_NAME))
     assert.equal(prompt.includes('长安大学'), false)
     assert.equal(prompt.includes('同学'), false)
     assert.equal(prompt.includes('OpenUI Lang'), false)
@@ -592,4 +595,18 @@ test('acquireAudioStream falls back across audio constraints on retryable errors
     (error) => error instanceof DOMException && error.name === 'NotAllowedError'
   )
   assert.equal(calls3.length, 1)
+})
+
+test('default toggles enable search and low-effort thinking while preserving explicit preferences', () => {
+  assert.equal(DEFAULT_REASONING_EFFORT, 'low')
+  assert.equal(resolveInitialReasoningMode(null, null), 'low')
+  assert.equal(resolveInitialReasoningMode(null, 'true'), 'low')
+  assert.equal(resolveInitialReasoningMode(null, 'false'), 'off')
+  assert.equal(resolveInitialReasoningMode('off', null), 'off')
+  assert.equal(resolveInitialReasoningMode('high', null), 'high')
+  assert.equal(resolveInitialReasoningMode('max', null), 'max')
+
+  assert.equal(resolveInitialSearch(null), true)
+  assert.equal(resolveInitialSearch('true'), true)
+  assert.equal(resolveInitialSearch('false'), false)
 })

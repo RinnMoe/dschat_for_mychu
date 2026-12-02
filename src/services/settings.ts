@@ -107,13 +107,20 @@ const initialThemePreference = (): ThemePreference => {
 /** 未保存过时使用服务端默认音色 stella（海星） */
 const initialTtsVoice = (): TtsVoice => (read(KEYS.ttsVoice) === 'tide' ? 'tide' : 'stella')
 
-const initialReasoningMode = (): ReasoningMode => {
-  const value = read(KEYS.reasoningMode)
-  if (value === 'off' || value === 'low' || value === 'high' || value === 'max') {
-    return value
+export const resolveInitialReasoningMode = (
+  savedMode: string | null,
+  savedThinking: string | null
+): ReasoningMode => {
+  if (savedMode === 'off' || savedMode === 'low' || savedMode === 'high' || savedMode === 'max') {
+    return savedMode
   }
-  return read(KEYS.thinking) === 'true' ? DEFAULT_REASONING_EFFORT : 'off'
+  if (savedThinking === 'false') {
+    return 'off'
+  }
+  return DEFAULT_REASONING_EFFORT
 }
+
+export const resolveInitialSearch = (savedSearch: string | null): boolean => savedSearch !== 'false'
 
 export const useSettings = create<Settings>(() => ({
   apiKey: embedded ? hostApiKey() : read(KEYS.apiKey),
@@ -121,8 +128,8 @@ export const useSettings = create<Settings>(() => ({
   location: initialLocation(),
   themePreference: initialThemePreference(),
   ttsVoice: initialTtsVoice(),
-  reasoningMode: initialReasoningMode(),
-  search: read(KEYS.search) === 'true',
+  reasoningMode: resolveInitialReasoningMode(read(KEYS.reasoningMode), read(KEYS.thinking)),
+  search: resolveInitialSearch(read(KEYS.search)),
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
 }))
 

@@ -597,7 +597,7 @@ const composeOpenUiTool: AgentToolDefinition = {
   schema: {
     name: COMPOSE_OPENUI_TOOL_NAME,
     description:
-      'Generate and stream a standalone OpenUI interactive widget, chart, SVG diagram, calculator, or structured visual panel after writing your concise Markdown answer. Do NOT call for ordinary prose replies or capability refusals.',
+      'Proactively generate and stream an interactive OpenUI widget, chart, SVG diagram, calculator, comparison card, timeline, checklist, or quiz right after your concise Markdown summary—even when the user did not explicitly ask for a UI. Strongly prefer calling this tool whenever visual structure, live parameter tweaking, charts, diagrams, or step-by-step interactivity makes the answer clearer or more useful. Skip only for brief greetings, simple one-line factual answers, or unsupported-feature refusals.',
     input_schema: {
       type: 'object',
       properties: {
@@ -607,11 +607,13 @@ const composeOpenUiTool: AgentToolDefinition = {
         },
         instructions: {
           type: 'string',
-          description: 'UI design specification: layout, interactive controls, charts, or diagram details to render.',
+          description:
+            'Detailed UI design specification: specific interactive controls (sliders, inputs, toggles, tabs), layout, charts, checklists, or SVG diagram details to render.',
         },
         data: {
           type: 'string',
-          description: 'Optional verified facts, datasets, formulas, or values to embed in the UI.',
+          description:
+            'Optional verified facts, datasets, formulas, options, or values to embed directly into the UI.',
         },
       },
       required: ['instructions'],

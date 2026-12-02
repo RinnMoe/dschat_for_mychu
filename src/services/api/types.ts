@@ -7,7 +7,7 @@
 export type ChatModel = 'deepseek-flash' | 'deepseek-v4-pro'
 export const REASONING_EFFORTS = ['low', 'high', 'max'] as const
 export type ReasoningEffort = (typeof REASONING_EFFORTS)[number]
-export const DEFAULT_REASONING_EFFORT: ReasoningEffort = 'high'
+export const DEFAULT_REASONING_EFFORT: ReasoningEffort = 'low'
 
 // ---------- 响应：内容块 ----------
 
