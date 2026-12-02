@@ -29,6 +29,7 @@ const {
 const { buildReplyView } = await import('../src/services/chat/view.ts')
 const { computeConversationStats } = await import('../src/services/chat/stats.ts')
 const { createLatestReminder } = await import('../src/services/chat/latestReminder.ts')
+const { AUDIO_CONSTRAINT_FALLBACKS, acquireAudioStream } = await import('../src/services/speech/recorder.ts')
 const { openUiWorkerInstructions } = await import('../src/services/openui/library.ts')
 
 const ctx = { signal: new AbortController().signal, sessionId: 's1', stepIndex: 0 }
@@ -551,4 +552,44 @@ test('mychu_feedback_list and mychu_feedback_submit validate inputs and handle h
     }
   )
   assert.equal(gateError.status, 'error')
+})
+
+test('acquireAudioStream falls back across audio constraints on retryable errors only', async () => {
+  const fakeStream = { getTracks: () => [] }
+
+  const calls1 = []
+  const stream1 = await acquireAudioStream(async (constraints) => {
+    calls1.push(constraints)
+    if (calls1.length === 1) {
+      throw new DOMException('Could not start audio source', 'NotReadableError')
+    }
+    return fakeStream
+  })
+  assert.equal(stream1, fakeStream)
+  assert.deepEqual(calls1, AUDIO_CONSTRAINT_FALLBACKS.slice(0, 2))
+
+  const calls2 = []
+  const stream2 = await acquireAudioStream(async (constraints) => {
+    calls2.push(constraints)
+    if (calls2.length === 1) {
+      throw new DOMException('Aborted', 'AbortError')
+    }
+    if (calls2.length === 2) {
+      throw new DOMException('Overconstrained', 'OverconstrainedError')
+    }
+    return fakeStream
+  })
+  assert.equal(stream2, fakeStream)
+  assert.deepEqual(calls2, AUDIO_CONSTRAINT_FALLBACKS)
+
+  const calls3 = []
+  await assert.rejects(
+    () =>
+      acquireAudioStream(async (constraints) => {
+        calls3.push(constraints)
+        throw new DOMException('Permission denied', 'NotAllowedError')
+      }),
+    (error) => error instanceof DOMException && error.name === 'NotAllowedError'
+  )
+  assert.equal(calls3.length, 1)
 })

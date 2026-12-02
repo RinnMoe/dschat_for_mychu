@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { TranslationMessage } from '../../i18n/index.js'
 import { transcribe } from '../../services/api/speech.js'
+import { stopReadAloud } from '../../services/speech/readAloud.js'
 import { startRecording, type Recording } from '../../services/speech/recorder.js'
 import { useSettings } from '../../services/settings.js'
 import { showToast } from '../base/toastState.js'
@@ -21,7 +22,11 @@ const describeRecordingError = (error: unknown): TranslationMessage => {
     if (error.name === 'NotFoundError') {
       return { key: 'voiceInputNoDevice' }
     }
-    if (error.name === 'NotReadableError' || error.name === 'AbortError') {
+    if (
+      error.name === 'NotReadableError' ||
+      error.name === 'AbortError' ||
+      error.name === 'OverconstrainedError'
+    ) {
       return { key: 'voiceInputUnavailable' }
     }
   }
@@ -111,6 +116,7 @@ export const useVoiceInput = (onText: (text: string) => void) => {
       cancel()
       return
     }
+    stopReadAloud()
     const operation = ++operationRef.current
     setStatus('recording')
     try {

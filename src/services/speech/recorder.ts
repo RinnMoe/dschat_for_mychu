@@ -10,6 +10,44 @@ export const MAX_SECONDS = 120
 
 const BUFFER_SIZE = 4096
 
+/**
+ * 麦克风采集约束降级序列：
+ * 部分 Android WebView / 蓝牙音频路由不支持硬件回声消除或单声道约束，
+ * 在 NotReadableError / AbortError / OverconstrainedError 时依次退回到基础音频采集。
+ */
+export const AUDIO_CONSTRAINT_FALLBACKS: readonly MediaStreamConstraints[] = [
+  { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } },
+  { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } },
+  { audio: true },
+]
+
+const RETRYABLE_AUDIO_ERRORS = new Set([
+  'NotReadableError',
+  'AbortError',
+  'OverconstrainedError',
+])
+
+const isRetryableAudioError = (error: unknown): boolean =>
+  error instanceof DOMException && RETRYABLE_AUDIO_ERRORS.has(error.name)
+
+export const acquireAudioStream = async (
+  getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream> = (constraints) =>
+    navigator.mediaDevices.getUserMedia(constraints)
+): Promise<MediaStream> => {
+  let lastError: unknown
+  for (let index = 0; index < AUDIO_CONSTRAINT_FALLBACKS.length; index++) {
+    try {
+      return await getUserMedia(AUDIO_CONSTRAINT_FALLBACKS[index])
+    } catch (error) {
+      lastError = error
+      if (!isRetryableAudioError(error) || index === AUDIO_CONSTRAINT_FALLBACKS.length - 1) {
+        throw error
+      }
+    }
+  }
+  throw lastError
+}
+
 export type Recording = {
   /** 停止录音并返回 WAV；没有采到声音时返回 null */
   stop: () => Promise<Blob | null>
@@ -21,9 +59,7 @@ export type Recording = {
 
 /** 开始录音；到达时长上限时调用 onLimit，由调用方决定何时 stop */
 export const startRecording = async (onLimit: () => void): Promise<Recording> => {
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-  })
+  const stream = await acquireAudioStream()
   let context: AudioContext | undefined
   let source: MediaStreamAudioSourceNode | undefined
   let processor: ScriptProcessorNode | undefined
