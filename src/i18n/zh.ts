@@ -18,6 +18,8 @@ export const zh = {
   cancel: '取消',
   delete: '删除',
   sessionItemMenuRenameOption: '重命名',
+  sessionItemMenuRefreshTitle: '重新生成标题',
+  sessionTitleRefreshFailed: '未能生成标题，请稍后重试',
   more: '更多',
   close: '关闭',
   sessionHistoryTimelineLabelToday: '今天',

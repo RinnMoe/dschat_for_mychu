@@ -141,6 +141,56 @@ const hasFile = (body: CreateMessageRequest) =>
       message.content.some((block) => block.type === 'image' || block.type === 'document')
   )
 
+/** A small, independent text request for conversation titles. */
+export const requestTitleMessage = async (
+  apiKey: string,
+  system: string,
+  text: string,
+  signal: AbortSignal
+): Promise<string> => {
+  const response = await request(`${ANTHROPIC_BASE_URL}/messages`, {
+    method: 'POST',
+    headers: { ...anthropicHeaders(apiKey, false), 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: 'deepseek-flash',
+      system,
+      messages: [{ role: 'user', content: text }],
+      stream: false,
+      max_tokens: 64,
+      thinking: { type: 'disabled' },
+      safety_check: { level: 'high' },
+    }),
+    signal,
+  })
+  const value: unknown = await response.json()
+  if (
+    typeof value !== 'object' ||
+    !value ||
+    !('stop_reason' in value) ||
+    value.stop_reason !== 'end_turn' ||
+    !('content' in value) ||
+    !Array.isArray(value.content)
+  ) {
+    throw new Error('Incomplete session title response')
+  }
+  const blocks: unknown[] = value.content
+  return blocks
+    .map((block) => {
+      if (
+        typeof block !== 'object' ||
+        !block ||
+        !('type' in block) ||
+        block.type !== 'text' ||
+        !('text' in block) ||
+        typeof block.text !== 'string'
+      ) {
+        throw new Error('Invalid session title response')
+      }
+      return block.text
+    })
+    .join('')
+}
+
 /**
  * POST /anthropic/v1/messages（stream: true），逐个产出流式事件，收到 message_stop 时结束。
  * ping、保活注释与无法解析的内容不产出；中止请求时抛出 signal 的 AbortError。

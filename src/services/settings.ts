@@ -19,6 +19,7 @@ type Settings = {
   ttsVoice: TtsVoice
   reasoningMode: ReasoningMode
   search: boolean
+  conversationTitles: boolean
   siderCollapsed: boolean
 }
 
@@ -130,6 +131,7 @@ export const useSettings = create<Settings>(() => ({
   ttsVoice: initialTtsVoice(),
   reasoningMode: resolveInitialReasoningMode(read(KEYS.reasoningMode), read(KEYS.thinking)),
   search: resolveInitialSearch(read(KEYS.search)),
+  conversationTitles: embedded && hostConfig().conversationTitles !== false,
   siderCollapsed: read(KEYS.siderCollapsed) === 'true',
 }))
 

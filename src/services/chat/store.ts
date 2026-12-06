@@ -34,6 +34,7 @@ import {
   prepareDraftMessage,
 } from './drafts.js'
 import { createLatestReminder } from './latestReminder.js'
+import { generateSessionTitle, previewTitle, TITLE_TIMEOUT_MS } from './sessionTitle.js'
 import {
   applyEvent,
   canContinueReply,
@@ -82,8 +83,26 @@ const serverTools = (search: boolean): CreateMessageRequest['tools'] => {
   return tools
 }
 
-/** 允许自动补标题的请求；手动重命名后取消本轮标题写入，包含主动清空标题的情况。 */
-const titleRequests = new Set<AbortController>()
+/** The original first-title provider follows the reply stream. */
+const firstTitleRequests = new Set<AbortController>()
+const conversationTitleRequests = new Map<string, AbortController>()
+
+const cancelConversationTitle = (id: string) => {
+  const pending = conversationTitleRequests.get(id)
+  conversationTitleRequests.delete(id)
+  pending?.abort()
+}
+
+useSettings.subscribe((settings, previous) => {
+  if (settings.conversationTitles === previous.conversationTitles) {
+    return
+  }
+  if (settings.conversationTitles) {
+    firstTitleRequests.clear()
+  } else {
+    conversationTitleRequests.forEach((_, id) => cancelConversationTitle(id))
+  }
+})
 
 type ChatState = {
   ready: boolean
@@ -129,7 +148,10 @@ const getStreamController = (id: string) => {
 }
 
 const sameSummary = (a: SessionSummary, b: SessionSummary) =>
-  a.title === b.title && a.createdAt === b.createdAt && a.updatedAt === b.updatedAt
+  a.title === b.title &&
+  a.titleSource === b.titleSource &&
+  a.createdAt === b.createdAt &&
+  a.updatedAt === b.updatedAt
 
 const sessionAccess = new Map<string, number>()
 const unsavedSessions = new Set<string>()
@@ -156,6 +178,7 @@ const trimSessionCache = () => {
       (id) =>
         id !== state.activeId &&
         !Object.hasOwn(state.streaming, id) &&
+        !conversationTitleRequests.has(id) &&
         !unsavedSessions.has(id) &&
         !deletingSessions.has(id)
     )
@@ -420,6 +443,8 @@ export const clearHistory = async (): Promise<void> => {
     throw new Error('History deletion is already in progress')
   }
   set({ clearingHistory: true })
+  conversationTitleRequests.forEach((_, id) => cancelConversationTitle(id))
+  firstTitleRequests.clear()
   try {
     for (const controller of Object.values(get().streaming)) {
       controller.abort()
@@ -477,22 +502,98 @@ export const renameSession = (id: string, title: string) => {
   if (get().clearingHistory || deletingSessions.has(id)) {
     return
   }
+  cancelConversationTitle(id)
   const controller = getStreamController(id)
   if (controller) {
-    titleRequests.delete(controller)
+    firstTitleRequests.delete(controller)
   }
   if (getSession(id)) {
-    updateSession(id, (session) => ({ ...session, title }))
+    updateSession(id, (session) => ({ ...session, title, titleSource: 'manual' }))
     persist(id)
   } else {
     set((state) => ({
       sessions: state.sessions.map((session) =>
-        session.id === id ? { ...session, title } : session
+        session.id === id ? { ...session, title, titleSource: 'manual' } : session
       ),
     }))
     void db.renameSession(id, title).catch(db.reportStorageError('rename session'))
   }
 }
+
+type TitleResult = 'updated' | 'failed' | 'cancelled'
+
+const updateConversationTitle = async (id: string, manual: boolean): Promise<TitleResult> => {
+  const { apiKey, conversationTitles } = useSettings.getState()
+  if (!conversationTitles || get().clearingHistory || deletingSessions.has(id)) {
+    return 'cancelled'
+  }
+
+  cancelConversationTitle(id)
+  const controller = new AbortController()
+  conversationTitleRequests.set(id, controller)
+  const isCurrent = () =>
+    conversationTitleRequests.get(id) === controller &&
+    !get().clearingHistory &&
+    !deletingSessions.has(id)
+  const timeout = setTimeout(() => controller.abort(), TITLE_TIMEOUT_MS)
+  try {
+    if (!getSession(id)) {
+      await ensureSessionLoaded(id)
+    }
+    if (!isCurrent()) {
+      return 'cancelled'
+    }
+    const session = getSession(id)
+    if (!session || !apiKey) {
+      return 'failed'
+    }
+    if (!manual && session.titleSource === 'manual') {
+      return 'cancelled'
+    }
+
+    const messages = getVisibleMessages(session).flatMap((message) =>
+      message.role === 'user' && message.content.trim() ? [message.content.trim()] : []
+    )
+    const firstMessage = messages[0]
+    if (firstMessage === undefined) {
+      return 'failed'
+    }
+
+    if (!session.title) {
+      const title = previewTitle(firstMessage)
+      if (title) {
+        updateSession(id, (current) => ({ ...current, title, titleSource: 'fallback' }))
+        persist(id)
+      }
+    }
+    const currentTitle =
+      session.titleSource !== 'fallback' && session.titleSource !== 'manual'
+        ? session.title || undefined
+        : undefined
+    controller.signal.throwIfAborted()
+    const title = await generateSessionTitle(apiKey, messages, currentTitle, controller.signal)
+    if (!isCurrent()) {
+      return 'cancelled'
+    }
+    controller.signal.throwIfAborted()
+    if (session.titleSource !== 'generated' || title !== session.title) {
+      updateSession(id, (current) => ({ ...current, title, titleSource: 'generated' }))
+      persist(id)
+    }
+    return 'updated'
+  } catch {
+    return isCurrent() ? 'failed' : 'cancelled'
+  } finally {
+    clearTimeout(timeout)
+    if (conversationTitleRequests.get(id) === controller) {
+      conversationTitleRequests.delete(id)
+      trimSessionCache()
+    }
+  }
+}
+
+export const refreshSessionTitle = (id: string): Promise<TitleResult> =>
+  updateConversationTitle(id, true)
 
 /**
  * 删除会话；本地原件仅在没有其他会话引用时清理。远端文件不删：编辑、重新生成都会复用同一个附件，
@@ -510,6 +611,7 @@ const removeSessionData = async (id: string): Promise<boolean> => {
   }
   const epoch = historyEpoch
   deletingSessions.add(id)
+  cancelConversationTitle(id)
   try {
     getStreamController(id)?.abort()
     // 等本会话的流收尾，避免删除之后又被收尾保存写回来。
@@ -643,6 +745,9 @@ const submitMessage = (
   if (consumeDraft) {
     clearSentDraft(targetSessionId)
   }
+  if (text.trim()) {
+    void updateConversationTitle(sessionId, false)
+  }
   void streamReply(sessionId, reply, { history, question })
   return true
 }
@@ -688,6 +793,9 @@ export const regenerateReply = (sessionId: string, messageId?: string) => {
     return
   }
   const history = path.slice(0, index - 1)
+  if (path.slice(index + 1).some((message) => message.role === 'user')) {
+    cancelConversationTitle(sessionId)
+  }
   const reply = createReply()
   updateSession(sessionId, (s) => ({
     ...appendBranch(s, question.id, [reply]),
@@ -726,6 +834,11 @@ export const editMessage = (sessionId: string, messageId: string, content: strin
     updatedAt: Date.now(),
   }))
   persist(sessionId)
+  if (text) {
+    void updateConversationTitle(sessionId, false)
+  } else {
+    cancelConversationTitle(sessionId)
+  }
   void streamReply(sessionId, reply, { history: path.slice(0, index), question })
   return true
 }
@@ -737,6 +850,7 @@ export const selectMessageVersion = (sessionId: string, messageId: string) => {
   if (getStreamController(sessionId)) {
     return
   }
+  cancelConversationTitle(sessionId)
   updateSession(sessionId, (session) => selectVersion(session, messageId))
   persist(sessionId)
 }
@@ -1027,8 +1141,12 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
   if (initial.openUiFormat) {
     beginOpenUiObservation(initial.id)
   }
-  if (!getSession(sessionId)?.title) {
-    titleRequests.add(controller)
+  const session = getSession(sessionId)
+  if (
+    !useSettings.getState().conversationTitles &&
+    (!session?.title || session.titleSource === 'fallback')
+  ) {
+    firstTitleRequests.add(controller)
   }
   set((state) => ({ streaming: { ...state.streaming, [sessionId]: controller } }))
   let reply = initial
@@ -1109,7 +1227,9 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                 : {}),
               safety_check: SAFETY_CHECK,
               tools,
-              ...(step === 0 && titleRequests.has(controller) ? { title: { enabled: true } } : {}),
+              ...(step === 0 && firstTitleRequests.has(controller)
+                ? { title: { enabled: true } }
+                : {}),
             },
             controller.signal
           )
@@ -1127,17 +1247,20 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             if (
               step === 0 &&
               event.type === 'message_delta' &&
-              (event.delta.stop_reason === 'end_turn' || event.delta.stop_reason === 'max_tokens') &&
+              (event.delta.stop_reason === 'end_turn' ||
+                event.delta.stop_reason === 'max_tokens') &&
               event.delta.title?.trim() &&
-              titleRequests.has(controller) &&
+              firstTitleRequests.has(controller) &&
               !controller.signal.aborted &&
               !get().clearingHistory
             ) {
               const title = event.delta.title.trim()
               updateSession(sessionId, (session) =>
-                session.title ? session : { ...session, title }
+                !session.title || session.titleSource === 'fallback'
+                  ? { ...session, title, titleSource: 'generated' }
+                  : session
               )
-              titleRequests.delete(controller)
+              firstTitleRequests.delete(controller)
             }
             reply = applyEvent(reply, event, Date.now(), blockIndexes)
             const totalUsage = mergeUsage(completedUsage, currentStepUsage)
@@ -1372,7 +1495,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
     }
   } finally {
     void finishOpenUiObservation(reply)
-    titleRequests.delete(controller)
+    firstTitleRequests.delete(controller)
     streamFlushes.delete(sessionId)
     cancelAnimationFrame(frame)
     updateReply(sessionId, reply)

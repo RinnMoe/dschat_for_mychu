@@ -21,6 +21,8 @@ export const en = {
   cancel: 'Cancel',
   delete: 'Delete',
   sessionItemMenuRenameOption: 'Rename',
+  sessionItemMenuRefreshTitle: 'Regenerate title',
+  sessionTitleRefreshFailed: 'Could not generate a title. Try again later.',
   more: 'More',
   close: 'Close',
   sessionHistoryTimelineLabelToday: 'Today',
