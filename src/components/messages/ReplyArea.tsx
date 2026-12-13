@@ -1,4 +1,7 @@
 import { useTranslate } from '../../i18n/index.js'
+import { callHost } from '../../mychu/bridge.js'
+import { hostTools } from '../../mychu/host.js'
+import { SCHEDULE_DAY_TOOL_NAME } from '../../services/agent/tools.js'
 import clsx from 'clsx'
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -16,6 +19,7 @@ import {
 } from '../base/icons.js'
 import {
   MdBuild,
+  MdCalendarToday,
   MdCalculate,
   MdCheckCircleOutline,
   MdChecklist,
@@ -573,6 +577,57 @@ const readPlanSteps = (
   return { summary, steps }
 }
 
+function ScheduleDayCard({ step }: { step: ClientToolStep }) {
+  const t = useTranslate()
+  const [openFailed, setOpenFailed] = useState(false)
+  const output = parseToolOutput(step.result?.content)
+  const courses = Array.isArray(output?.courses) ? output.courses : null
+  const date = typeof output?.date === 'string' ? output.date : ''
+  const loading = step.status === 'wip'
+  const message = () => {
+    if (loading) { return t('scheduleLoading') }
+    if (output?.cancelled) { return t('scheduleCancelled') }
+    switch (output?.error) {
+      case 'invalid_date': return t('scheduleInvalidDate')
+      case 'one_day_per_turn': return t('scheduleOneDay')
+      case 'login_required': return t('scheduleLogin')
+    }
+    if (!courses || !date) { return t('scheduleUnavailable') }
+    return courses.length === 0 ? t('scheduleEmpty') : null
+  }
+  const openSchedule = async () => {
+    const opened = await callHost<boolean>('host.openSchedule').catch(() => false)
+    setOpenFailed(!opened)
+  }
+  return (
+    <section className={styles.toolCard} aria-label={t('scheduleDay')}>
+      <div className={styles.toolCardHeader}>
+        <span className={styles.toolCardIcon}><MdCalendarToday size={16} /></span>
+        <strong className={styles.toolCardTitle}>{t('scheduleDay')}</strong>
+        <span>{date}</span>
+      </div>
+      <div role="status" className={loading ? styles.shimmer : undefined}>{message()}</div>
+      {courses?.map((course, i) => (
+        <div key={i} className={styles.scheduleCourse}>
+          <span>{String(course?.time ?? '')}</span>
+          <div>
+            <strong>{String(course?.name ?? '')}</strong>
+            {course?.location ? <div>{String(course.location)}</div> : null}
+          </div>
+        </div>
+      ))}
+      {output?.source === 'roomisCache' ? <div>{t('scheduleCached')}</div> : null}
+      {output?.source === 'academic' ? <div>{t('scheduleAcademic')}</div> : null}
+      {!loading && !output?.cancelled && hostTools().includes('schedule.day') ? (
+        <button className={styles.scheduleOpen} type="button" onClick={openSchedule}>
+          {t('scheduleOpen')} →
+        </button>
+      ) : null}
+      {openFailed ? <div role="alert">{t('scheduleOpenFailed')}</div> : null}
+    </section>
+  )
+}
+
 /** 交错时间线中的本地客户端工具卡片（时间/计算/规划/校验等）。 */
 export const ClientToolRow = memo(function ClientToolRow({ step }: { step: ClientToolStep }) {
   const t = useTranslate()
@@ -581,6 +636,9 @@ export const ClientToolRow = memo(function ClientToolRow({ step }: { step: Clien
   const wip = step.status === 'wip'
   const failed = step.status === 'failed'
 
+  if (step.name === SCHEDULE_DAY_TOOL_NAME) {
+    return <ScheduleDayCard step={step} />
+  }
   if (step.name === 'plan_steps') {
     const plan = readPlanSteps(step.input, output)
     return (

@@ -8,6 +8,7 @@ import {
 } from '../agent/prompt.js'
 import {
   COMPOSE_OPENUI_TOOL_NAME,
+  SCHEDULE_DAY_TOOL_NAME,
   clientToolSchemas,
   executeClientTool,
 } from '../agent/tools.js'
@@ -1194,6 +1195,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           }
         }
 
+        let scheduleRequested = false
         for (let step = 0; step < MAX_AGENT_STEPS; step += 1) {
           currentStep = step
           currentStepUsage = undefined
@@ -1211,9 +1213,13 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
               : toToolContinuationMessages(prepared.history, prepared.question, reply, latestReminder)
           controller.signal.throwIfAborted()
           const apiKey = useSettings.getState().apiKey ?? ''
-          const tools = isLastStep
-            ? serverTools(initial.search ?? false)
-            : [...serverTools(initial.search ?? false), ...clientToolSchemas()]
+          // 本轮查询过个人课表后，后续请求不再开放联网检索、链接读取或重复授权。
+          const tools = scheduleRequested ? [] : serverTools(initial.search ?? false)
+          if (!isLastStep) {
+            tools.push(...clientToolSchemas().filter(
+              (tool) => !scheduleRequested || tool.name !== SCHEDULE_DAY_TOOL_NAME
+            ))
+          }
           const events = streamMessage(
             apiKey,
             {
@@ -1409,11 +1415,15 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             }
 
             allComposeSucceeded = false
-            const result = await executeClientTool(tool.name, tool.input, {
-              signal: controller.signal,
-              sessionId,
-              stepIndex: step,
-            })
+            const schedule = tool.name === SCHEDULE_DAY_TOOL_NAME
+            const result = schedule && scheduleRequested
+              ? { status: 'error' as const, output: { error: 'one_day_per_turn' } }
+              : await executeClientTool(tool.name, tool.input, {
+                  signal: controller.signal,
+                  sessionId,
+                  stepIndex: step,
+                })
+            if (schedule) { scheduleRequested = true }
             controller.signal.throwIfAborted()
             const elapsedMs = Math.max(0, Date.now() - toolStart)
             reply = {

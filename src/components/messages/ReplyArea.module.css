@@ -397,6 +397,37 @@
   font: var(--dsw-font-markdown-small);
 }
 
+.scheduleCourse {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-block: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-border-l2);
+  font-variant-numeric: tabular-nums;
+}
+
+.scheduleCourse > div {
+  flex: 1 1 9em;
+  overflow-wrap: anywhere;
+}
+
+.scheduleCourse strong {
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
+}
+
+.scheduleOpen {
+  display: block;
+  min-height: 44px;
+  margin-inline-start: auto;
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-brand-primary);
+  font: inherit;
+  cursor: pointer;
+}
+
 .toolCardFailed {
   border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 30%, transparent);
   background: var(--dsw-alias-interactive-bg-hover-danger);

@@ -49,6 +49,35 @@ const createMemoryStorage = () => {
   }
 }
 
+test('personal schedule is opt-in, scoped to a single date and handles cancellation', async () => {
+  const name = 'mychu_schedule_day'
+  assert.equal(clientToolSchemas([]).some((tool) => tool.name === name), false)
+  assert.ok(clientToolSchemas(['schedule.day']).some((tool) => tool.name === name))
+  const calls = []
+  const context = {
+    ...ctx,
+    callHostImpl: async (method, params, options) => {
+      calls.push({ method, params, signal: options.signal })
+      return { date: '2027-01-01', source: 'academic', courses: [] }
+    },
+  }
+  assert.equal((await executeClientTool(name, { date: 'next week' }, context)).status, 'error')
+  assert.equal(calls.length, 0)
+  const result = await executeClientTool(name, { date: 'tomorrow', accountKey: 'bad' }, context)
+  assert.deepEqual(calls, [{ method: 'tool.schedule.day', params: { date: 'tomorrow' }, signal: ctx.signal }])
+  assert.equal(result.status, 'ok')
+  assert.deepEqual(result.output.courses, [])
+  for (const output of [{ cancelled: true }, { error: 'unavailable' }]) {
+    assert.deepEqual(await executeClientTool(name, { date: 'today' }, {
+      ...ctx, callHostImpl: async () => output,
+    }), { status: output.error ? 'error' : 'ok', output })
+  }
+  const failed = await executeClientTool(name, { date: '2027-01-01' }, {
+    ...ctx, callHostImpl: async () => { throw new Error('internal') },
+  })
+  assert.deepEqual(failed, { status: 'error', output: { error: 'unavailable' } })
+})
+
 test('calculate tool evaluates arithmetic safely and rejects invalid expressions', async () => {
   assert.equal(evaluateMathExpression('360 * 0.9 / 6'), 54)
   assert.equal(evaluateMathExpression('-2^2 + pow(3, 2) + min(10, 4, 8)'), 9)
