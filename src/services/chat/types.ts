@@ -127,6 +127,8 @@ export type AssistantMessage = MessageBranch & {
   openUiState?: Record<number, Record<string, unknown>>
   /** 本轮请求的系统信息快照；各回答版本独立保存，续写沿用。历史消息中缺省的快照保持为空。 */
   latestReminder?: string
+  /** 该回答或其上下文包含/派生自校园只读查询数据，须持续隔离联网工具。 */
+  campusData?: boolean
   /** 是否允许作为续写前缀；仍需满足回复状态与内容限制。 */
   prefix: boolean
   status: ReplyStatus

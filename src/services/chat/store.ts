@@ -35,7 +35,7 @@ import {
   prepareDraftMessage,
 } from './drafts.js'
 import { createLatestReminder } from './latestReminder.js'
-import { serverToolsForContext } from './queryPolicy.js'
+import { hasCampusContext, isCampusToolName, serverToolsForContext } from './queryPolicy.js'
 import { canAutoTitle, generateSessionTitle, previewTitle, TITLE_TIMEOUT_MS } from './sessionTitle.js'
 import {
   applyEvent,
@@ -1209,9 +1209,18 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           controller.signal.throwIfAborted()
           const apiKey = useSettings.getState().apiKey ?? ''
           // Recompute from the actual branch and payload on every step and retry.
-          const tools = queryRequests.size
+          const activeReply = step === 0 ? prepared.prefix : reply
+          const campusContext =
+            queryRequests.size > 0 ||
+            hasCampusContext(messages, activeReply, prepared.history)
+          if (campusContext && !reply.campusData) {
+            reply = { ...reply, campusData: true }
+            updateReply(sessionId, reply)
+            persist(sessionId)
+          }
+          const tools = campusContext
             ? []
-            : serverToolsForContext(messages, initial.search ?? false, prepared.prefix)
+            : serverToolsForContext(messages, initial.search ?? false, activeReply, prepared.history)
           if (!isLastStep) {
             tools.push(...clientToolSchemas().filter(
               (tool) => !queryRequests.has(tool.name)
@@ -1424,7 +1433,12 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
                   sessionId,
                   stepIndex: step,
                 })
-            if (hostQuery(tool.name)) { queryRequests.add(tool.name) }
+            if (hostQuery(tool.name) || isCampusToolName(tool.name)) {
+              queryRequests.add(tool.name)
+              if (!reply.campusData) {
+                reply = { ...reply, campusData: true }
+              }
+            }
             controller.signal.throwIfAborted()
             const elapsedMs = Math.max(0, Date.now() - toolStart)
             reply = {

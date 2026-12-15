@@ -113,6 +113,107 @@ test('offline tool names and orphan results fail closed, ordinary tools keep net
   assert.deepEqual(serverToolsForContext([{ role: 'user', content: [campus[1]] }], true), [])
   assert.equal(serverToolsForContext(msg('calculate'), false).length, 1)
   assert.equal(serverToolsForContext(msg('mychu_feedback_list'), true).length, 2)
+  assert.deepEqual(
+    serverToolsForContext(
+      [{ role: 'user', content: 'next' }],
+      true,
+      { ...reply('a2'), campusData: true }
+    ),
+    []
+  )
+})
+test('omitted campus query rounds still keep derived replies isolated from network tools', async t => {
+  const bodies = []
+  t.mock.method(globalThis, 'fetch', async (_, init) => {
+    bodies.push(JSON.parse(init.body))
+    return stop()
+  })
+  const emptyAttachmentUser = {
+    role: 'user',
+    id: 'u-file',
+    content: '',
+    files: [{ id: 'img1', serverId: null, name: 'a.png', size: 1, isImage: true, mimeType: 'image/png' }],
+    createdAt: 1,
+  }
+  const derivedReply = reply('a2')
+  const session = normalizeSession({
+    id: 's', title: 'Legacy', createdAt: 1, updatedAt: 1,
+    messages: [emptyAttachmentUser, reply('a1', campus), question('u2'), derivedReply],
+  })
+  state.setState({ activeId: 's', ready: true, sessions: [session], sessionCache: { s: session } })
+  useSettings.setState({ apiKey: 'mock', search: true, conversationTitles: true, reasoningMode: 'off' })
+
+  store.sendOpenUiFollowup('s', 'follow up')
+  await done()
+  assert.equal(bodies.length, 1)
+  assert.deepEqual(web(bodies[0]), [])
+  assert.doesNotMatch(JSON.stringify(bodies[0].messages), /mychu_schedule_day/)
+
+  const lastId = store.useChatStore.getState().sessionCache.s.messages.at(-1).id
+  assert.equal(store.useChatStore.getState().sessionCache.s.messages.at(-1).campusData, true)
+  store.continueReply('s', lastId)
+  await done()
+  store.regenerateReply('s', lastId)
+  await done()
+  store.editMessage('s', 'u2', 'derived edit')
+  await done()
+  for (const body of bodies) {
+    assert.deepEqual(web(body), [])
+  }
+
+  // Persisted campusData keeps a derived reply isolated even when the original campus round is absent.
+  const onlyDerived = normalizeSession({
+    id: 's', title: 'Legacy', createdAt: 1, updatedAt: 1,
+    messages: [question('u2'), { ...reply('a2'), campusData: true }],
+  })
+  state.setState({ activeId: 's', ready: true, sessions: [onlyDerived], sessionCache: { s: onlyDerived } })
+  store.continueReply('s', 'a2')
+  await done()
+  store.sendOpenUiFollowup('s', 'after persisted provenance')
+  await done()
+  assert.deepEqual(web(bodies.at(-2)), [])
+  assert.deepEqual(web(bodies.at(-1)), [])
+
+  // Unusable or interrupted campus rounds (error/refusal/template/unanswered tool_use) also isolate derived turns.
+  for (const badCampusReply of [
+    { ...reply('a1', campus), status: 'error' },
+    { ...reply('a1', campus), stopReason: 'refusal' },
+    { id: 'a1', role: 'assistant', prefix: true, status: 'done', createdAt: 1, blocks: [campus[0], { type: 'text', text: 'tmpl', isTemplate: true }] },
+    { id: 'a1', role: 'assistant', prefix: true, status: 'stopped', createdAt: 1, blocks: [campus[0], { type: 'text', text: 'partial' }] },
+  ]) {
+    const sBad = normalizeSession({
+      id: 's', title: 'Legacy', createdAt: 1, updatedAt: 1,
+      messages: [question('u1'), badCampusReply, question('u2'), reply('a2')],
+    })
+    state.setState({ activeId: 's', ready: true, sessions: [sBad], sessionCache: { s: sBad } })
+    store.sendOpenUiFollowup('s', 'after omitted campus reply')
+    await done()
+    assert.deepEqual(web(bodies.at(-1)), [])
+  }
+
+  // Ordinary non-campus tools in an omitted round do not disable network tools, and branching before campus keeps them.
+  const safeTool = [
+    { type: 'tool_use', name: 'mychu_feedback_list', id: 'fb1', input: {} },
+    { type: 'tool_result', tool_use_id: 'fb1', status: 'ok', content: '{}' },
+  ]
+  const ordinary = normalizeSession({
+    id: 's', title: 'Legacy', createdAt: 1, updatedAt: 1,
+    messages: [emptyAttachmentUser, reply('a1', safeTool), question('u2'), reply('a2')],
+  })
+  state.setState({ activeId: 's', ready: true, sessions: [ordinary], sessionCache: { s: ordinary } })
+  store.sendOpenUiFollowup('s', 'ordinary followup')
+  await done()
+  assert.deepEqual(web(bodies.at(-1)), ['deepseek_read_url', 'deepseek_web_search'])
+  assert.equal(store.useChatStore.getState().sessionCache.s.messages.at(-1).campusData, undefined)
+
+  const branchReset = normalizeSession({
+    id: 's', title: 'Legacy', createdAt: 1, updatedAt: 1,
+    messages: [question('u1'), reply('a1', campus)],
+  })
+  state.setState({ activeId: 's', ready: true, sessions: [branchReset], sessionCache: { s: branchReset } })
+  store.editMessage('s', 'u1', 'clean branch')
+  await done()
+  assert.deepEqual(web(bodies.at(-1)), ['deepseek_read_url', 'deepseek_web_search'])
 })
 test('manual rename wins against a late title response, even if transport ignores abort', async t => {
   reset({ titleSource: 'generated' })
