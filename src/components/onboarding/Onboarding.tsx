@@ -243,6 +243,7 @@ export function Onboarding({ onFinish }: { onFinish: () => void }) {
       {page.scene ? (
         <article key={index} className={styles.page} aria-label={page.title}>
           <div className={styles.chat}>
+            <small className={styles.demo}>模拟对话 · 示例数据</small>
             <div className={user.container}>
               <div className={user.bubble}>{page.question}</div>
             </div>

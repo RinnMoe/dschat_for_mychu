@@ -1,4 +1,14 @@
 import { requestTitleMessage } from '../api/client.js'
+import type { Session } from './types.js'
+
+// Existing named sessions without provenance may have been manually renamed.
+export const canAutoTitle = (
+  session: Pick<Session, 'title' | 'titleSource'>,
+  firstOnly = false
+): boolean =>
+  session.titleSource === 'fallback' ||
+  (session.titleSource === 'generated' && !firstOnly) ||
+  (!session.titleSource && !session.title?.trim())
 
 const encoder = new TextEncoder()
 const MAX_INPUT_BYTES = 4096

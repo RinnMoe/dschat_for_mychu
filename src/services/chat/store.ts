@@ -19,7 +19,6 @@ import { ApiError, streamMessage } from '../api/client.js'
 import {
   DEFAULT_REASONING_EFFORT,
   type ChatModel,
-  type CreateMessageRequest,
   type MessageUsage,
 } from '../api/types.js'
 import { extractFileIds, getFileErrorCode, isRetryableApiError } from '../api/errors.js'
@@ -36,7 +35,8 @@ import {
   prepareDraftMessage,
 } from './drafts.js'
 import { createLatestReminder } from './latestReminder.js'
-import { generateSessionTitle, previewTitle, TITLE_TIMEOUT_MS } from './sessionTitle.js'
+import { serverToolsForContext } from './queryPolicy.js'
+import { canAutoTitle, generateSessionTitle, previewTitle, TITLE_TIMEOUT_MS } from './sessionTitle.js'
 import {
   applyEvent,
   canContinueReply,
@@ -73,17 +73,6 @@ const FILE_RETRY_LIMIT = 2
 const FILE_RETRY_BASE_DELAY = 1000
 /** 单次用户提问最多执行的助手推理-工具步数 */
 const MAX_AGENT_STEPS = 8
-
-/** 阅读链接始终开启，智能搜索开关控制是否另行声明搜索工具（含边想边搜）。 */
-const serverTools = (search: boolean): CreateMessageRequest['tools'] => {
-  const tools: CreateMessageRequest['tools'] = [
-    { type: 'deepseek_read_url', name: 'deepseek_read_url' },
-  ]
-  if (search) {
-    tools.push({ type: 'deepseek_web_search', name: 'deepseek_web_search' })
-  }
-  return tools
-}
 
 /** The original first-title provider follows the reply stream. */
 const firstTitleRequests = new Set<AbortController>()
@@ -549,7 +538,7 @@ const updateConversationTitle = async (id: string, manual: boolean): Promise<Tit
     if (!session || !apiKey) {
       return 'failed'
     }
-    if (!manual && session.titleSource === 'manual') {
+    if (!manual && !canAutoTitle(session)) {
       return 'cancelled'
     }
 
@@ -578,7 +567,11 @@ const updateConversationTitle = async (id: string, manual: boolean): Promise<Tit
       return 'cancelled'
     }
     controller.signal.throwIfAborted()
-    if (session.titleSource !== 'generated' || title !== session.title) {
+    const latest = getSession(id)
+    if (!latest || (!manual && !canAutoTitle(latest))) {
+      return 'cancelled'
+    }
+    if (latest.titleSource !== 'generated' || title !== latest.title) {
       updateSession(id, (current) => ({ ...current, title, titleSource: 'generated' }))
       persist(id)
     }
@@ -1146,7 +1139,8 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
   const session = getSession(sessionId)
   if (
     !useSettings.getState().conversationTitles &&
-    (!session?.title || session.titleSource === 'fallback')
+    session &&
+    canAutoTitle(session, true)
   ) {
     firstTitleRequests.add(controller)
   }
@@ -1214,8 +1208,10 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
               : toToolContinuationMessages(prepared.history, prepared.question, reply, latestReminder)
           controller.signal.throwIfAborted()
           const apiKey = useSettings.getState().apiKey ?? ''
-          // 本轮查询过校园数据后，后续请求不再开放联网检索、链接读取或重复授权。
-          const tools = queryRequests.size ? [] : serverTools(initial.search ?? false)
+          // Recompute from the actual branch and payload on every step and retry.
+          const tools = queryRequests.size
+            ? []
+            : serverToolsForContext(messages, initial.search ?? false, prepared.prefix)
           if (!isLastStep) {
             tools.push(...clientToolSchemas().filter(
               (tool) => !queryRequests.has(tool.name)
@@ -1263,7 +1259,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             ) {
               const title = event.delta.title.trim()
               updateSession(sessionId, (session) =>
-                !session.title || session.titleSource === 'fallback'
+                canAutoTitle(session, true)
                   ? { ...session, title, titleSource: 'generated' }
                   : session
               )

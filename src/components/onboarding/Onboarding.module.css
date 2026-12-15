@@ -53,6 +53,13 @@
   line-height: normal;
   flex: none;
 }
+.demo {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  text-align: center;
+}
 .chat::before {
   content: '';
   position: absolute;

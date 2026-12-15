@@ -85,22 +85,38 @@ export const callHost = <T>(
   const timeoutMs = options?.timeoutMs ?? 15_000
   const id = `${Date.now()}-${++sequence}`
   return new Promise<T>((resolve, reject) => {
+    const query = method === 'tool.query'
+    const deadline = query ? Date.now() + timeoutMs : undefined
     const cleanup = () => {
+      if (query) { globalThis.removeEventListener?.('pagehide', onAbort) }
       clearTimeout(timer)
       options?.signal?.removeEventListener('abort', onAbort)
+    }
+    const cancelQuery = () => {
+      if (!query) { return }
+      try {
+        bridge.postMessage?.(JSON.stringify({
+          id: id + '-cancel', method: 'tool.query.cancel', params: { requestId: id },
+        }))
+      } catch {
+        // A detached WebView is also fenced by native disposal and deadline.
+      }
     }
     const onAbort = () => {
       if (!pending.has(id)) { return }
       pending.delete(id)
       cleanup()
+      cancelQuery()
       reject(new Error('aborted'))
     }
     const timer = setTimeout(() => {
       if (!pending.has(id)) { return }
       pending.delete(id)
       cleanup()
+      cancelQuery()
       reject(new Error('host_timeout'))
     }, timeoutMs)
+    if (query) { globalThis.addEventListener?.('pagehide', onAbort, { once: true }) }
     options?.signal?.addEventListener('abort', onAbort, { once: true })
     pending.set(id, {
       resolve: (value) => {
@@ -114,7 +130,7 @@ export const callHost = <T>(
       timer,
     })
     try {
-      bridge.postMessage?.(JSON.stringify({ id, method, params }))
+      bridge.postMessage?.(JSON.stringify({ id, method, params, deadline }))
     } catch (error) {
       pending.delete(id)
       cleanup()
