@@ -1,7 +1,7 @@
 import { useTranslate } from '../../i18n/index.js'
 import { callHost } from '../../mychu/bridge.js'
-import { hostTools } from '../../mychu/host.js'
-import { SCHEDULE_DAY_TOOL_NAME } from '../../services/agent/tools.js'
+import { hostQuery } from '../../mychu/queries.js'
+import { SCHEDULE_DAY_TOOL_NAME, CALENDAR_TOOL_NAME } from '../../services/agent/tools.js'
 import clsx from 'clsx'
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
@@ -23,6 +23,8 @@ import {
   MdCalculate,
   MdCheckCircleOutline,
   MdChecklist,
+  MdMenuBook,
+  MdSearch,
   MdErrorOutline,
   MdForum,
   MdPersonOutline,
@@ -586,6 +588,7 @@ function ScheduleDayCard({ step }: { step: ClientToolStep }) {
   const loading = step.status === 'wip'
   const message = () => {
     if (loading) { return t('scheduleLoading') }
+    if (output?.denied) { return t('academicDenied') }
     if (output?.cancelled) { return t('scheduleCancelled') }
     switch (output?.error) {
       case 'invalid_date': return t('scheduleInvalidDate')
@@ -618,7 +621,7 @@ function ScheduleDayCard({ step }: { step: ClientToolStep }) {
       ))}
       {output?.source === 'roomisCache' ? <div>{t('scheduleCached')}</div> : null}
       {output?.source === 'academic' ? <div>{t('scheduleAcademic')}</div> : null}
-      {!loading && !output?.cancelled && hostTools().includes('schedule.day') ? (
+      {!loading && !output?.cancelled && hostQuery(SCHEDULE_DAY_TOOL_NAME) ? (
         <button className={styles.scheduleOpen} type="button" onClick={openSchedule}>
           {t('scheduleOpen')} →
         </button>
@@ -680,7 +683,32 @@ export const ClientToolRow = memo(function ClientToolRow({ step }: { step: Clien
   let title = t('toolGenericLabel', { name: step.name })
   let valueText = ''
 
-  if (step.name === 'calculate') {
+  // The offline onboarding scene has no native bridge.
+  const query = hostQuery(step.name) ?? (step.name === CALENDAR_TOOL_NAME
+    ? { icon: 'calendar', title: t('academicCalendar') }
+    : undefined)
+  if (query) {
+    const Icon = query.icon === 'calendar' ? MdCalendarToday
+      : query.icon === 'book' ? MdMenuBook
+      : query.icon === 'checklist' ? MdChecklist : MdSearch
+    icon = <Icon size={15} />
+    title = query.title
+    if (wip) {
+      valueText = t('toolStatusRunning')
+    } else if (output?.denied) {
+      valueText = t('academicDenied')
+    } else if (output?.cancelled) {
+      valueText = t('scheduleCancelled')
+    } else if (output?.error === 'login_required') {
+      valueText = t('scheduleLogin')
+    } else if (failed || output?.error) {
+      valueText = t('toolStatusFailed')
+    } else if (typeof output?.summary === 'string') {
+      valueText = output.summary
+    } else {
+      valueText = t('toolStatusDone')
+    }
+  } else if (step.name === 'calculate') {
     icon = <MdCalculate size={15} />
     title = t('toolCalculateLabel')
     const expr = typeof step.input.expression === 'string' ? step.input.expression.trim() : ''

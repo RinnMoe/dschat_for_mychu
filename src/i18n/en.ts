@@ -227,6 +227,8 @@ export const en = {
   toolUserIdentityUpdateLabel: 'Update user identity',
   toolUserIdentityDisabled: 'Write disabled',
   toolFeedbackListLabel: 'Check feedback board',
+  academicCalendar: 'Academic calendar',
+  academicDenied: 'This request was denied.',
   scheduleDay: 'My classes',
   scheduleLoading: 'Checking schedule…',
   scheduleCancelled: 'Request cancelled',

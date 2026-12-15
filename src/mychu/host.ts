@@ -24,6 +24,7 @@ export type HostConfig = {
   themeSeed?: string
   userIdentity?: HostUserIdentity | null
   hostTools?: string[]
+  queries?: unknown[]
 }
 
 export const hostConfig = (): HostConfig => {

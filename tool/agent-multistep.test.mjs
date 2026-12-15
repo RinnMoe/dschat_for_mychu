@@ -49,33 +49,57 @@ const createMemoryStorage = () => {
   }
 }
 
-test('personal schedule is opt-in, scoped to a single date and handles cancellation', async () => {
-  const name = 'mychu_schedule_day'
-  assert.equal(clientToolSchemas([]).some((tool) => tool.name === name), false)
-  assert.ok(clientToolSchemas(['schedule.day']).some((tool) => tool.name === name))
-  const calls = []
-  const context = {
-    ...ctx,
-    callHostImpl: async (method, params, options) => {
-      calls.push({ method, params, signal: options.signal })
-      return { date: '2027-01-01', source: 'academic', courses: [] }
+test('only trusted embedded query descriptors extend model tools', async (t) => {
+  const before = globalThis.__MYCHU__
+  t.after(() => { globalThis.__MYCHU__ = before })
+  const name = 'mychu_demo_lookup'
+  const schema = {
+    name, description: 'Lookup',
+    input_schema: {
+      type: 'object', properties: { term: { type: 'string' } },
+      required: ['term'], additionalProperties: false,
     },
   }
-  assert.equal((await executeClientTool(name, { date: 'next week' }, context)).status, 'error')
-  assert.equal(calls.length, 0)
-  const result = await executeClientTool(name, { date: 'tomorrow', accountKey: 'bad' }, context)
-  assert.deepEqual(calls, [{ method: 'tool.schedule.day', params: { date: 'tomorrow' }, signal: ctx.signal }])
-  assert.equal(result.status, 'ok')
-  assert.deepEqual(result.output.courses, [])
-  for (const output of [{ cancelled: true }, { error: 'unavailable' }]) {
-    assert.deepEqual(await executeClientTool(name, { date: 'today' }, {
-      ...ctx, callHostImpl: async () => output,
-    }), { status: output.error ? 'error' : 'ok', output })
+  const item = { ...schema, title: '查询', icon: 'book', method: 'unsafe' }
+  const queries = [item, item, null, { ...item, name: FEEDBACK_SUBMIT_TOOL_NAME },
+    { ...item, name: 'calculate' }, { ...item, name: 'mychu_invalid', input_schema: {} }]
+  for (const config of [{}, { embedded: true, bridgeMode: 'limited' }, { embedded: false, bridgeMode: 'full' }]) {
+    globalThis.__MYCHU__ = { ...config, queries }
+    assert.equal(clientToolSchemas([]).some(tool => tool.name === name), false)
+    assert.equal((await executeClientTool(name, {}, ctx)).status, 'error')
   }
-  const failed = await executeClientTool(name, { date: '2027-01-01' }, {
-    ...ctx, callHostImpl: async () => { throw new Error('internal') },
+  globalThis.__MYCHU__ = { embedded: true, bridgeMode: 'full', queries }
+  assert.deepEqual(clientToolSchemas([]).filter(tool => tool.description === 'Lookup'), [schema])
+  const calls = []
+  const input = { term: '高数' }
+  const result = await executeClientTool(name, input, {
+    ...ctx, callHostImpl: async (method, params, options) => {
+      calls.push([method, params, options.signal])
+      return { summary: 'ok' }
+    },
   })
-  assert.deepEqual(failed, { status: 'error', output: { error: 'unavailable' } })
+  assert.deepEqual(calls, [['tool.query', { name, input }, ctx.signal]])
+  assert.deepEqual(result, { status: 'ok', output: { summary: 'ok' } })
+})
+
+test('all host queries share cancellation, refusal and unavailable handling', async (t) => {
+  const before = globalThis.__MYCHU__
+  t.after(() => { globalThis.__MYCHU__ = before })
+  for (const name of ['mychu_schedule_day', 'mychu_calendar_current', 'mychu_exams_current']) {
+    globalThis.__MYCHU__ = { embedded: true, bridgeMode: 'full', queries: [{
+      name, title: '查询', description: '查询',
+      input_schema: { type: 'object', properties: {}, additionalProperties: false },
+    }] }
+    for (const output of [{ cancelled: true }, { cancelled: true, denied: true }, { error: 'login_required' }]) {
+      assert.deepEqual(await executeClientTool(name, {}, { ...ctx, callHostImpl: async () => output }),
+        { status: output.error ? 'error' : 'ok', output })
+    }
+    assert.deepEqual(await executeClientTool(name, {}, {
+      ...ctx, callHostImpl: async () => { throw new Error('internal') },
+    }), { status: 'error', output: { error: 'unavailable' } })
+    assert.deepEqual((await executeClientTool(name, {}, { ...ctx, signal: AbortSignal.abort() })).output,
+      { error: 'Aborted' })
+  }
 })
 
 test('calculate tool evaluates arithmetic safely and rejects invalid expressions', async () => {

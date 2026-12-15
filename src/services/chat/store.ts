@@ -1,3 +1,4 @@
+import { hostQuery } from '../../mychu/queries.js'
 import { create } from 'zustand'
 import { isEmbedded } from '../../mychu/host.js'
 import { createId } from '../../utils/id.js'
@@ -1195,7 +1196,7 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
           }
         }
 
-        let scheduleRequested = false
+        const queryRequests = new Set<string>()
         for (let step = 0; step < MAX_AGENT_STEPS; step += 1) {
           currentStep = step
           currentStepUsage = undefined
@@ -1213,11 +1214,11 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
               : toToolContinuationMessages(prepared.history, prepared.question, reply, latestReminder)
           controller.signal.throwIfAborted()
           const apiKey = useSettings.getState().apiKey ?? ''
-          // 本轮查询过个人课表后，后续请求不再开放联网检索、链接读取或重复授权。
-          const tools = scheduleRequested ? [] : serverTools(initial.search ?? false)
+          // 本轮查询过校园数据后，后续请求不再开放联网检索、链接读取或重复授权。
+          const tools = queryRequests.size ? [] : serverTools(initial.search ?? false)
           if (!isLastStep) {
             tools.push(...clientToolSchemas().filter(
-              (tool) => !scheduleRequested || tool.name !== SCHEDULE_DAY_TOOL_NAME
+              (tool) => !queryRequests.has(tool.name)
             ))
           }
           const events = streamMessage(
@@ -1415,15 +1416,19 @@ const streamReply = async (sessionId: string, initial: AssistantMessage, request
             }
 
             allComposeSucceeded = false
-            const schedule = tool.name === SCHEDULE_DAY_TOOL_NAME
-            const result = schedule && scheduleRequested
-              ? { status: 'error' as const, output: { error: 'one_day_per_turn' } }
+            const result = queryRequests.has(tool.name)
+              ? {
+                  status: 'error' as const,
+                  output: {
+                    error: tool.name === SCHEDULE_DAY_TOOL_NAME ? 'one_day_per_turn' : 'already_requested',
+                  },
+                }
               : await executeClientTool(tool.name, tool.input, {
                   signal: controller.signal,
                   sessionId,
                   stepIndex: step,
                 })
-            if (schedule) { scheduleRequested = true }
+            if (hostQuery(tool.name)) { queryRequests.add(tool.name) }
             controller.signal.throwIfAborted()
             const elapsedMs = Math.max(0, Date.now() - toolStart)
             reply = {

@@ -220,6 +220,8 @@ export const zh = {
   toolUserIdentityUpdateLabel: '更新用户信息',
   toolUserIdentityDisabled: '暂未开放写入',
   toolFeedbackListLabel: '查询建言献策',
+  academicCalendar: '查询校历',
+  academicDenied: '已拒绝本次查询',
   scheduleDay: '我的课表',
   scheduleLoading: '正在查询课表…',
   scheduleCancelled: '已取消查询',

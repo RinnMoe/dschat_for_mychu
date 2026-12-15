@@ -4,7 +4,7 @@ import styles from './Onboarding.module.css'
 import { Renderer } from '@openuidev/react-lang'
 import { ThemeProvider } from '@openuidev/intelligent-ui-library'
 import { useTheme } from '../../app/theme.js'
-import { SCHEDULE_DAY_TOOL_NAME } from '../../services/agent/tools.js'
+import { CALENDAR_TOOL_NAME, SCHEDULE_DAY_TOOL_NAME } from '../../services/agent/tools.js'
 import { replyLibrary, OpenUiDarkMode } from '../../services/openui/library.js'
 import { ClientToolRow } from '../messages/ReplyArea.js'
 import { Markdown } from '../markdown/Markdown.js'
@@ -78,7 +78,15 @@ const schedule = {
   ],
 }
 const identity = { identity: { school: '长安大学', role: '本科生' } }
-const holiday = { event: '寒假', startTime: '2027-01-18', endTime: '2027-02-28' }
+const holiday = {
+  summary: '2026–2027学年第一学期',
+  weeks: Array.from({ length: 6 }, (_, week) => ({
+    start: new Date(Date.UTC(2027, 0, 18 + week * 7)).toISOString().slice(0, 10),
+    end: new Date(Date.UTC(2027, 0, 24 + week * 7)).toISOString().slice(0, 10),
+    event: '寒假',
+    holiday: true,
+  })),
+}
 
 function Tools({ calendar = false }: { calendar?: boolean }) {
   const [phase, setPhase] = useState(0)
@@ -114,7 +122,7 @@ function Tools({ calendar = false }: { calendar?: boolean }) {
     <>
       <Tool name="user_identity" input={{ action: 'read' }} output={phase >= 1 && identity} />
       {phase >= 1 && (
-        <Tool name="查询校历" input={{ event: '寒假' }} output={phase >= 2 && holiday} />
+        <Tool name={CALENDAR_TOOL_NAME} input={{}} output={phase >= 2 && holiday} />
       )}
       {phase >= 2 && (
         <Reply text="根据校历，本学期寒假从2027年1月18日开始，到2月28日结束，共 6 周。" />
