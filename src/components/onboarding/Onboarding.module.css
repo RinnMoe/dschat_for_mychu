@@ -1,0 +1,190 @@
+.frame {
+  --accent: var(--dsw-alias-brand-primary);
+  --line: color-mix(in srgb, var(--accent) 16%, transparent);
+  --surface: var(--dsw-alias-bg-base);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+  background: linear-gradient(
+    color-mix(in srgb, var(--accent) 13%, var(--surface)),
+    var(--surface) 64%
+  );
+  line-height: 1.6;
+}
+.intro {
+  width: 84%;
+  margin: auto;
+  animation: rise 0.45s both;
+}
+.intro h1 {
+  margin: 0 0 12px;
+  font-size: clamp(36px, 11vw, 52px);
+  line-height: 1.24;
+  letter-spacing: -0.05em;
+}
+.intro span {
+  display: block;
+  color: var(--accent);
+  animation: rise 0.5s 0.18s both;
+}
+.intro p {
+  margin: 0;
+  white-space: nowrap;
+  font-size: min(4.4vw, 16px);
+  animation: rise 0.5s 0.36s both;
+}
+.page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding-block: 26px;
+  scrollbar-width: thin;
+}
+.chat {
+  position: relative;
+  isolation: isolate;
+  width: 84%;
+  margin: auto;
+  line-height: normal;
+  flex: none;
+}
+.chat::before {
+  content: '';
+  position: absolute;
+  inset: -22px -4.5%;
+  z-index: -1;
+  background: white;
+  border-radius: 24px;
+  box-shadow:
+    0 6px 24px #1439680c,
+    0 0 0 1px var(--line);
+}
+body[data-ds-dark-theme] .chat::before {
+  background: var(--md-sys-color-surface-container);
+}
+.reply {
+  min-height: 56px;
+}
+.chat svg[role='img'] {
+  max-height: clamp(96px, calc(100vh - 550px), 184px);
+}
+.copy {
+  flex: none;
+  padding: 0 8%;
+  margin-top: 30px;
+  min-height: clamp(32px, 6vh, 60px);
+  animation: rise 0.5s 0.55s both;
+}
+.copy strong {
+  display: block;
+  color: var(--accent);
+  font-size: 17px;
+  margin-bottom: 6px;
+}
+.copy small {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+}
+.footer,
+.actions,
+.footer nav {
+  display: flex;
+  align-items: center;
+}
+.footer {
+  flex-direction: column;
+  gap: 13px;
+  padding: 0 8% clamp(18px, 4vh, 40px);
+}
+.footer button {
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+}
+.footer button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.footer nav button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+}
+.footer nav button::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 8px;
+  background: var(--line);
+  transition: width 0.3s;
+}
+.footer nav button[aria-current='true']::before {
+  width: 22px;
+  background: var(--accent);
+}
+.actions {
+  width: 100%;
+  gap: 24px;
+}
+.actions button {
+  min-width: 44px;
+}
+.actions .primary {
+  background: var(--accent);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-weight: 600;
+  font-size: 16px;
+  flex: 1;
+  border-radius: 30px;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(15px);
+  }
+}
+@media (max-height: 700px) {
+  .page {
+    padding-block: 12px;
+  }
+  .chat::before {
+    inset-block: -10px;
+    border-radius: 18px;
+  }
+  .copy {
+    margin-top: 14px;
+  }
+  .footer {
+    gap: 3px;
+    padding-bottom: 13px;
+  }
+  .actions .primary {
+    height: 48px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .intro,
+  .intro span,
+  .intro p,
+  .copy {
+    animation: none;
+  }
+  .footer nav button::before {
+    transition: none;
+  }
+}

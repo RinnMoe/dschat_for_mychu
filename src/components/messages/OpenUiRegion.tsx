@@ -46,6 +46,8 @@ const darkTheme: Theme = {
   intelligentBorder: 'var(--md-sys-color-outline-variant)',
 }
 
+export const openUiThemes = { lightTheme: theme, darkTheme }
+
 const readLink = (value: unknown) => {
   if (typeof value !== 'string') {
     return null
@@ -116,7 +118,7 @@ export function OpenUiRegion({
   return (
     <>
       <div className={styles.region} aria-busy={streaming}>
-        <ThemeProvider mode={mode} lightTheme={theme} darkTheme={darkTheme}>
+        <ThemeProvider mode={mode} {...openUiThemes}>
           <OpenUiDarkMode.Provider value={mode === 'dark'}>
             <Renderer
               library={replyLibrary}
